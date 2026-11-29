@@ -12,6 +12,7 @@ const migrationsFolder = resolve(
 
 const start = async (): Promise<void> => {
 	const config = loadConfig(process.env, developmentConfig);
+	let runtimeConfig = config;
 
 	if (config.databaseUrl !== undefined) {
 		try {
@@ -23,15 +24,18 @@ const start = async (): Promise<void> => {
 				'Start the compose stack (docker compose up -d) to enable Postgres.',
 				error instanceof Error ? error.message : error,
 			);
+			runtimeConfig = { ...config, databaseUrl: undefined };
 		}
 	}
 
-	const app = buildApp(config);
+	const app = buildApp(runtimeConfig);
 
 	try {
+		await app.startBackgroundTasks();
 		await app.listen({ host: config.host, port: config.port });
 	} catch (error: unknown) {
 		app.log.error(error);
+		await app.close();
 		process.exitCode = 1;
 	}
 };
