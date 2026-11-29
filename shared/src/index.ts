@@ -10,3 +10,9 @@
  */
 
 export const contractsVersion = 1;
+
+export {
+	completeExtractionPayloadSchema,
+	extractionResultSchema,
+} from './extraction-result.js';
+export type { CompleteExtractionPayload, ExtractionResult } from './extraction-result.js';

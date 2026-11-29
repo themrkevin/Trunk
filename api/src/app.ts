@@ -1,14 +1,20 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Authenticator } from '#core/auth';
 import type { TrunkConfig } from '#core/config';
+import { createRaceSessionFeature, type RaceSessionFeatureDependencies } from '#features/race-sessions/feature';
 import type { RealtimeCredentialProvider } from '#core/types/realtime-credentials';
 import { createGoogleGenAIProvider } from '#features/realtime-credentials/google-gen-ai-provider';
 import { realtimeCredentialsPlugin } from '#features/realtime-credentials/plugin';
 import { createIssueRealtimeCredentialService } from '#features/realtime-credentials/service';
+import { raceSessionsPlugin } from '#features/race-sessions/plugin';
 
 export type AppDependencies = {
   readonly authenticator?: Authenticator;
   readonly provider?: RealtimeCredentialProvider;
+} & RaceSessionFeatureDependencies;
+
+export type TrunkApp = FastifyInstance & {
+  readonly startBackgroundTasks: () => Promise<void>;
 };
 
 const createLocalAuthenticator = (expectedToken: string | undefined, authenticationRequired: boolean): Authenticator => ({
@@ -24,7 +30,7 @@ const createLocalAuthenticator = (expectedToken: string | undefined, authenticat
   },
 });
 
-export const buildApp = (config: TrunkConfig, dependencies: AppDependencies = {}): FastifyInstance => {
+export const buildApp = (config: TrunkConfig, dependencies: AppDependencies = {}): TrunkApp => {
   const app = Fastify({ logger: true });
   const provider = dependencies.provider ?? createGoogleGenAIProvider({
     apiKey: config.geminiApiKey,
@@ -34,7 +40,15 @@ export const buildApp = (config: TrunkConfig, dependencies: AppDependencies = {}
   });
   const service = createIssueRealtimeCredentialService(provider);
   const authenticator = dependencies.authenticator ?? createLocalAuthenticator(config.localAuthToken, config.authenticationRequired);
+  const raceSessionFeature = createRaceSessionFeature(config, {
+    ...dependencies,
+    onError: dependencies.onError ?? ((message, error) => app.log.error({ err: error }, message)),
+  });
 
   void app.register(realtimeCredentialsPlugin, { authenticator, service });
-  return app;
+  void app.register(raceSessionsPlugin, { authenticator, service: raceSessionFeature.service });
+  app.addHook('onClose', async () => raceSessionFeature.close());
+  return Object.assign(app, {
+    startBackgroundTasks: () => raceSessionFeature.start(),
+  });
 };
