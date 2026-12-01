@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace api",
+    "worker:dev": "zsh -c 'source scripts/secrets.zsh && cd worker && REDIS_URL=${REDIS_URL:-redis://localhost:6379} S3_REGION=${S3_REGION:-us-east-2} S3_BUCKET=${S3_BUCKET:-trunk-s3-dev-487694860761-us-east-2-an} exec go run .'",
     "build": "npm run build --workspaces --if-present",
     "start": "npm run start --workspace api",
     "typecheck": "npm run typecheck --workspaces --if-present",

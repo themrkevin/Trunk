@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 1,
+  "jobId": "00000000-0000-4000-8000-000000000001",
+  "status": "completed",
+  "payload": {
+    "fileSizeBytes": 2866000,
+    "frameCount": 7788,
+    "sampleRateHz": 60,
+    "durationSeconds": 129.8,
+    "carCode": 3219,
+    "lapFirst": 0,
+    "lapLast": 1,
+    "phases": [
+      "driving"
+    ],
+    "conditions": {
+      "tireSurfaceTempC": {
+        "minimum": 53.997230529785156,
+        "maximum": 82.04253387451172
+      },
+      "suspensionTravel": {
+        "minimum": 0.18579748272895813,
+        "maximum": 0.299171507358551
+      },
+      "surfaceTypes": [
+        "C",
+        "T"
+      ],
+      "waterTempC": {
+        "minimum": 85,
+        "maximum": 85
+      }
+    },
+    "stats": {
+      "speed": {
+        "minimum": 0.5583013296127319,
+        "maximum": 82.0643081665039
+      },
+      "peakAccelerationEvent": {
+        "packetIndex": 5024,
+        "elapsedTime": 83.73333333333333,
+        "lapElapsedTime": 50.86666666666667,
+        "lapNumber": 1,
+        "phase": "driving",
+        "valueG": 29.930183,
+        "speedMetersPerSecond": 35.881943,
+        "yawRateRadiansPerSecond": -1.0308156
+      },
+      "peakLateralCentripetalEvent": {
+        "packetIndex": 5025,
+        "elapsedTime": 83.75,
+        "lapElapsedTime": 50.88333333333333,
+        "lapNumber": 1,
+        "phase": "driving",
+        "valueG": 3.8884335,
+        "speedMetersPerSecond": 35.554516,
+        "yawRateRadiansPerSecond": -1.0725081
+      },
+      "invalidPacketCount": 0,
+      "sequenceGapCount": 0
+    },
+    "evidence": [
+      {
+        "cornerIndex": 0,
+        "lapNumber": 1,
+        "anchorLapTimeSeconds": 30.799999999999997,
+        "anchorSessionTimeSeconds": 63.65,
+        "entryLapTimeSeconds": 28.79999999999999,
+        "entrySessionTimeSeconds": 61.65,
+        "minimumSpeedLapTimeSeconds": 31.483333333333327,
+        "minimumSpeedSessionTimeSeconds": 64.33333333333333,
+        "exitLapTimeSeconds": 32.06666666666667,
+        "exitSessionTimeSeconds": 64.91666666666667,
+        "throttlePickupLapTimeSeconds": 32.06666666666667,
+        "throttlePickupSessionTimeSeconds": 64.91666666666667,
+        "entrySpeedMetersPerSecond": 42.463505,
+        "minimumSpeedMetersPerSecond": 22.29234,
+        "exitSpeedMetersPerSecond": 22.946684,
+        "speedRecoveryMetersPerSecond": 0.65434456,
+        "peakLateralCentripetalG": 0.9014314,
+        "entryGear": 1,
+        "minimumSpeedGear": 1,
+        "exitGear": 1,
+        "entryBrake": 0,
+        "exitThrottle": 0.2,
+        "throttlePickupDelaySeconds": 0.5833333333333428,
+        "exitAccelerationEstimateMetersPerSecondSquared": 1.1217335,
+        "isPossibleCorner": true,
+        "evidenceConfidence": 1,
+        "domainTags": {
+          "rideControl": "caution",
+          "platformContact": "caution",
+          "gripUtilization": "ready",
+          "suspensionBehavior": "caution",
+          "aeroInfluence": "caution"
+        },
+        "dataWarnings": []
+      },
+      {
+        "cornerIndex": 1,
+        "lapNumber": 1,
+        "anchorLapTimeSeconds": 71.26666666666665,
+        "anchorSessionTimeSeconds": 104.11666666666666,
+        "entryLapTimeSeconds": 69.26666666666667,
+        "entrySessionTimeSeconds": 102.11666666666666,
+        "minimumSpeedLapTimeSeconds": 76.26666666666667,
+        "minimumSpeedSessionTimeSeconds": 109.11666666666666,
+        "exitLapTimeSeconds": 76.26666666666667,
+        "exitSessionTimeSeconds": 109.11666666666666,
+        "throttlePickupLapTimeSeconds": null,
+        "throttlePickupSessionTimeSeconds": null,
+        "entrySpeedMetersPerSecond": 81.68519,
+        "minimumSpeedMetersPerSecond": 27.62561,
+        "exitSpeedMetersPerSecond": 27.62561,
+        "speedRecoveryMetersPerSecond": 0,
+        "peakLateralCentripetalG": 1.431537,
+        "entryGear": 4,
+        "minimumSpeedGear": 1,
+        "exitGear": 1,
+        "entryBrake": 0,
+        "exitThrottle": 0.08627451,
+        "throttlePickupDelaySeconds": null,
+        "exitAccelerationEstimateMetersPerSecondSquared": 0,
+        "isPossibleCorner": true,
+        "evidenceConfidence": 0.8,
+        "domainTags": {
+          "rideControl": "caution",
+          "platformContact": "caution",
+          "gripUtilization": "ready",
+          "suspensionBehavior": "caution",
+          "aeroInfluence": "caution"
+        },
+        "dataWarnings": [
+          "nonPositiveMinimumToExitDuration"
+        ]
+      },
+      {
+        "cornerIndex": 2,
+        "lapNumber": 1,
+        "anchorLapTimeSeconds": 87.16666666666666,
+        "anchorSessionTimeSeconds": 120.01666666666667,
+        "entryLapTimeSeconds": 85.16666666666667,
+        "entrySessionTimeSeconds": 118.01666666666667,
+        "minimumSpeedLapTimeSeconds": 89.10000000000001,
+        "minimumSpeedSessionTimeSeconds": 121.95,
+        "exitLapTimeSeconds": 92.16666666666667,
+        "exitSessionTimeSeconds": 125.01666666666667,
+        "throttlePickupLapTimeSeconds": null,
+        "throttlePickupSessionTimeSeconds": null,
+        "entrySpeedMetersPerSecond": 38.40883,
+        "minimumSpeedMetersPerSecond": 25.41264,
+        "exitSpeedMetersPerSecond": 36.439842,
+        "speedRecoveryMetersPerSecond": 11.027203,
+        "peakLateralCentripetalG": 1.4469061,
+        "entryGear": 2,
+        "minimumSpeedGear": 1,
+        "exitGear": 1,
+        "entryBrake": 0,
+        "exitThrottle": 1,
+        "throttlePickupDelaySeconds": null,
+        "exitAccelerationEstimateMetersPerSecondSquared": 3.5958269,
+        "isPossibleCorner": true,
+        "evidenceConfidence": 0.95000005,
+        "domainTags": {
+          "rideControl": "caution",
+          "platformContact": "caution",
+          "gripUtilization": "ready",
+          "suspensionBehavior": "caution",
+          "aeroInfluence": "unavailable"
+        },
+        "dataWarnings": [
+          "domainSignalsUnavailable:aeroHighSpeedContext"
+        ]
+      },
+      {
+        "cornerIndex": 3,
+        "lapNumber": 1,
+        "anchorLapTimeSeconds": 95.16666666666666,
+        "anchorSessionTimeSeconds": 128.01666666666665,
+        "entryLapTimeSeconds": 93.16666666666669,
+        "entrySessionTimeSeconds": 126.01666666666667,
+        "minimumSpeedLapTimeSeconds": 96.45000000000002,
+        "minimumSpeedSessionTimeSeconds": 129.3,
+        "exitLapTimeSeconds": 96.93333333333334,
+        "exitSessionTimeSeconds": 129.78333333333333,
+        "throttlePickupLapTimeSeconds": null,
+        "throttlePickupSessionTimeSeconds": null,
+        "entrySpeedMetersPerSecond": 42.208626,
+        "minimumSpeedMetersPerSecond": 26.045338,
+        "exitSpeedMetersPerSecond": 27.071623,
+        "speedRecoveryMetersPerSecond": 1.0262852,
+        "peakLateralCentripetalG": 1.1853534,
+        "entryGear": 1,
+        "minimumSpeedGear": 1,
+        "exitGear": 1,
+        "entryBrake": 0,
+        "exitThrottle": 0.72156864,
+        "throttlePickupDelaySeconds": null,
+        "exitAccelerationEstimateMetersPerSecondSquared": 2.1233487,
+        "isPossibleCorner": true,
+        "evidenceConfidence": 0.95000005,
+        "domainTags": {
+          "rideControl": "caution",
+          "platformContact": "caution",
+          "gripUtilization": "ready",
+          "suspensionBehavior": "caution",
+          "aeroInfluence": "caution"
+        },
+        "dataWarnings": []
+      }
+    ]
+  }
+}
