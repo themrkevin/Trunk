@@ -1,11 +1,13 @@
 import { GoogleGenAI, Modality } from '@google/genai';
 import type { AuthenticatedSubject } from '#core/auth';
 import { err, ok } from '#core/types/result';
+import { voiceUpstreamKinds } from './types/voice-upstream.js';
 import type {
   VoiceUpstreamEvent,
   VoiceUpstreamProvider,
   VoiceUpstreamSession,
 } from './types/voice-upstream.js';
+import { voiceProtocol } from './protocol.js';
 
 export type GoogleGeminiLiveProviderOptions = {
   readonly apiKey: string;
@@ -65,25 +67,25 @@ export const createGoogleGeminiLiveProvider = (
                 ? message.serverContent
                 : null;
               if (serverContent?.interrupted === true) {
-                onEvent({ kind: 'interrupted' });
+                onEvent({ kind: voiceUpstreamKinds.interrupted });
               }
 
               if (serverContent?.turnComplete === true) {
-                onEvent({ kind: 'turnCompleted' });
+                onEvent({ kind: voiceUpstreamKinds.turnCompleted });
               }
 
               const inputTranscript = serverContent !== null && isRecord(serverContent.inputTranscription)
                 ? readString(serverContent.inputTranscription.text)
                 : null;
               if (inputTranscript !== null && serverContent !== null) {
-                onEvent({ kind: 'inputTranscript', text: inputTranscript, isFinal: serverContent.turnComplete === true });
+                onEvent({ kind: voiceUpstreamKinds.inputTranscript, text: inputTranscript, isFinal: serverContent.turnComplete === true });
               }
 
               const outputTranscript = serverContent !== null && isRecord(serverContent.outputTranscription)
                 ? readString(serverContent.outputTranscription.text)
                 : null;
               if (outputTranscript !== null && serverContent !== null) {
-                onEvent({ kind: 'outputTranscript', text: outputTranscript, isFinal: serverContent.turnComplete === true });
+                onEvent({ kind: voiceUpstreamKinds.outputTranscript, text: outputTranscript, isFinal: serverContent.turnComplete === true });
               }
 
               if (isRecord(serverContent?.modelTurn)) {
@@ -95,13 +97,13 @@ export const createGoogleGeminiLiveProvider = (
                   const mimeType = readString(part.inlineData.mimeType);
                   const encoded = readString(part.inlineData.data);
                   if (mimeType?.startsWith('audio/') && encoded !== null) {
-                    onEvent({ kind: 'outputAudio', data: Buffer.from(encoded, 'base64') });
+                    onEvent({ kind: voiceUpstreamKinds.outputAudio, data: Buffer.from(encoded, 'base64') });
                   }
                 }
               }
             },
-            onclose: () => onEvent({ kind: 'closed', reason: null }),
-            onerror: () => onEvent({ kind: 'closed', reason: 'upstream_error' }),
+            onclose: () => onEvent({ kind: voiceUpstreamKinds.closed, reason: null }),
+            onerror: () => onEvent({ kind: voiceUpstreamKinds.closed, reason: 'upstream_error' }),
           },
         }),
         deadline,
@@ -135,7 +137,7 @@ export const createGoogleGeminiLiveProvider = (
       return ok(upstreamSession);
     } catch {
       if (timeout !== null) clearTimeout(timeout);
-      return err({ code: 'SETUP_FAILED', message: 'Gemini Live could not establish the voice session.' });
+      return err({ code: voiceProtocol.errorCodes.setupFailed, message: 'Gemini Live could not establish the voice session.' });
     }
   },
 });
