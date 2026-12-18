@@ -1,8 +1,14 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { Authenticator } from '#core/auth';
+import type { AuthenticatedSubject, Authenticator } from '#core/auth';
 import type { VoiceUpstreamProvider } from './types/voice-upstream.js';
 import { createControlSender, decodeVoiceFrame, parseVoiceControl, voiceProtocol } from './protocol.js';
 import { VoiceSession } from './voice-session.js';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    voiceAuthenticatedSubject?: AuthenticatedSubject;
+  }
+}
 
 export type VoiceAssistantPluginOptions = {
   readonly authenticator: Authenticator;
@@ -15,9 +21,18 @@ export const voiceAssistantPlugin: FastifyPluginAsync<VoiceAssistantPluginOption
   fastify,
   options,
 ): Promise<void> => {
-  fastify.get('/v1/voice-assistant/sessions', { websocket: true }, async (socket, request) => {
-    const authentication = options.authenticator.authenticate(request.headers.authorization);
-    if (!authentication.ok) {
+  fastify.get('/v1/voice-assistant/sessions', {
+    websocket: true,
+    preValidation: async (request, reply) => {
+      const authentication = options.authenticator.authenticate(request.headers.authorization);
+      if (!authentication.ok) {
+        return reply.code(401).send({ ok: false, error: authentication.error });
+      }
+      request.voiceAuthenticatedSubject = authentication.data;
+    },
+  }, async (socket, request) => {
+    const authentication = request.voiceAuthenticatedSubject;
+    if (!authentication) {
       socket.close(1008, 'UNAUTHENTICATED');
       return;
     }
@@ -25,7 +40,7 @@ export const voiceAssistantPlugin: FastifyPluginAsync<VoiceAssistantPluginOption
     const control = createControlSender((data) => socket.send(data));
     const session = new VoiceSession({
       provider: options.provider,
-      subject: authentication.data,
+      subject: authentication,
       socket: {
         OPEN: socket.OPEN,
         get readyState() {
@@ -36,6 +51,10 @@ export const voiceAssistantPlugin: FastifyPluginAsync<VoiceAssistantPluginOption
         close: (code, reason) => socket.close(code, reason),
       },
       control,
+      diagnosticsLogger: {
+        info: (event) => fastify.log.info(event, 'voice diagnostic'),
+        error: (event) => fastify.log.error(event, 'voice diagnostic'),
+      },
       idleTimeoutMs: options.idleTimeoutMs ?? 5 * 60_000,
       maxConnectionMs: options.maxConnectionMs ?? 30 * 60_000,
     });

@@ -1,6 +1,22 @@
 import type { AuthenticatedSubject } from '#core/auth';
 import { voiceUpstreamKinds, type VoiceUpstreamEvent, type VoiceUpstreamProvider, type VoiceUpstreamSession } from './types/voice-upstream.js';
 import { voiceProtocol, type VoiceControlSender } from './protocol.js';
+import { createVoiceDiagnostics } from './voice-diagnostics.js';
+import {
+  voiceDiagnosticKinds,
+  voiceDiagnosticOutcomes,
+  type VoiceDiagnostics,
+  type VoiceDiagnosticsLogger,
+} from './types/voice-diagnostics.js';
+
+export const voiceSessionMessages = {
+  alreadyStarted: 'This voice session is already started.',
+  audioNotReady: 'Start the voice session before sending audio.',
+  controlNotReady: 'Start the voice session before sending control input.',
+  cancelTurn: 'Stop the current response and wait for my next input.',
+  idleTimeout: 'The voice session has expired due to inactivity. Please start a new session.',
+  connectionLimit: 'The voice session exceeded the MVP connection limit.',
+} as const;
 
 export type VoiceWebSocket = {
   readonly OPEN: number;
@@ -17,6 +33,7 @@ export type VoiceSessionOptions = {
   readonly control: VoiceControlSender;
   readonly idleTimeoutMs: number;
   readonly maxConnectionMs: number;
+  readonly diagnosticsLogger?: VoiceDiagnosticsLogger;
 };
 
 export class VoiceSession {
@@ -25,27 +42,52 @@ export class VoiceSession {
   private interrupted = false;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private connectionTimer: ReturnType<typeof setTimeout> | null = null;
+  private visitId: string | null = null;
+  private diagnostics: VoiceDiagnostics | null = null;
 
   constructor(private readonly options: VoiceSessionOptions) {}
 
   async start(visitId: string): Promise<void> {
-    const { provider, subject, socket, control } = this.options;
-
     if (this.upstream !== null) {
+      const { control } = this.options;
       control.sendControl(voiceProtocol.server.error, {
         code: voiceProtocol.errorCodes.alreadyStarted,
-        message: 'This voice session is already started.',
+        message: voiceSessionMessages.alreadyStarted,
       });
       return;
     }
 
-    const result = await provider.connect(subject, visitId, (event) => this.handleUpstreamEvent(event));
+    const { provider, subject, socket, control, diagnosticsLogger } = this.options;
+    this.visitId = visitId;
+    if (diagnosticsLogger) {
+      this.diagnostics = createVoiceDiagnostics(diagnosticsLogger, visitId);
+    }
+    const setupStartedAt = Date.now();
+
+    this.diagnostics?.emit({
+      kind: voiceDiagnosticKinds.sessionStarted,
+      visitId,
+      outcome: voiceDiagnosticOutcomes.started,
+      elapsedMs: 0,
+    });
+
+    const result = await provider.connect(
+      subject,
+      visitId,
+      (event) => this.handleUpstreamEvent(event),
+    );
 
     if (this.closed) {
       if (result.ok) result.data.close();
       return;
     }
+
     if (!result.ok) {
+      this.diagnostics?.emit({
+        kind: voiceDiagnosticKinds.sessionFailed,
+        visitId,
+        errorCode: result.error.code,
+      });
       control.sendControl(voiceProtocol.server.error, {
         code: result.error.code,
         message: result.error.message,
@@ -56,12 +98,18 @@ export class VoiceSession {
 
     this.upstream = result.data;
     control.sendControl(voiceProtocol.server.ready);
+    this.diagnostics?.emit({
+      kind: voiceDiagnosticKinds.sessionReady,
+      visitId,
+      outcome: voiceDiagnosticOutcomes.ready,
+      elapsedMs: Date.now() - setupStartedAt,
+    });
     this.startTimers();
   }
 
   sendAudio(data: Buffer): void {
     if (this.upstream === null) {
-      this.sendNotReady('Start the voice session before sending audio.');
+      this.sendNotReady(voiceSessionMessages.audioNotReady);
       return;
     }
     this.resetIdleTimer();
@@ -70,7 +118,7 @@ export class VoiceSession {
 
   sendText(text: string): void {
     if (this.upstream === null) {
-      this.sendNotReady('Start the voice session before sending control input.');
+      this.sendNotReady(voiceSessionMessages.controlNotReady);
       return;
     }
     this.interrupted = false;
@@ -80,21 +128,45 @@ export class VoiceSession {
 
   endAudio(): void {
     if (this.upstream === null) {
-      this.sendNotReady('Start the voice session before sending control input.');
+      this.sendNotReady(voiceSessionMessages.controlNotReady);
       return;
     }
     this.resetIdleTimer();
     this.upstream.sendAudioEnd();
   }
 
+  recordToolStarted(toolName: string): void {
+    const diagnostics = this.diagnostics;
+    diagnostics?.emit({
+      kind: voiceDiagnosticKinds.toolStarted,
+      visitId: this.visitId ?? 'unknown',
+      toolName,
+    });
+  }
+
+  recordToolCompleted(
+    toolName: string,
+    outcome: 'success' | 'timeout' | 'cancelled' | 'failed',
+    elapsedMs: number,
+  ): void {
+    const diagnostics = this.diagnostics;
+    diagnostics?.emit({
+      kind: voiceDiagnosticKinds.toolCompleted,
+      visitId: this.visitId ?? 'unknown',
+      toolName,
+      outcome,
+      elapsedMs,
+    });
+  }
+
   cancelTurn(): void {
     if (this.upstream === null) {
-      this.sendNotReady('Start the voice session before sending control input.');
+      this.sendNotReady(voiceSessionMessages.controlNotReady);
       return;
     }
     this.interrupted = true;
     this.resetIdleTimer();
-    this.upstream.sendText('Stop the current response and wait for my next input.');
+    this.upstream.sendText(voiceSessionMessages.cancelTurn);
   }
 
   closeSession(code = 1000, reason: string = voiceProtocol.closeReasons.normal): void {
@@ -104,6 +176,11 @@ export class VoiceSession {
     this.interrupted = false;
     this.clearTimers();
     this.upstream?.close();
+    this.diagnostics?.emit({
+      kind: voiceDiagnosticKinds.sessionClosed,
+      visitId: this.visitId ?? 'unknown',
+      reason,
+    });
     socket.close(code, reason);
   }
 
@@ -113,6 +190,11 @@ export class VoiceSession {
     this.interrupted = false;
     this.clearTimers();
     this.upstream?.close();
+    this.diagnostics?.emit({
+      kind: voiceDiagnosticKinds.sessionClosed,
+      visitId: this.visitId ?? 'unknown',
+      reason: 'DISPOSED',
+    });
   }
 
   private handleUpstreamEvent(event: VoiceUpstreamEvent): void {
@@ -133,6 +215,13 @@ export class VoiceSession {
     } else if (event.kind === voiceUpstreamKinds.interrupted) {
       this.interrupted = true;
       control.sendControl(voiceProtocol.server.interrupted);
+      const diagnostics = this.diagnostics;
+      if (diagnostics) {
+        diagnostics.emit({
+          kind: voiceDiagnosticKinds.sessionInterrupted,
+          visitId: this.visitId ?? 'unknown',
+        });
+      }
     } else if (event.kind === voiceUpstreamKinds.turnCompleted) {
       this.interrupted = false;
       this.resetIdleTimer();
@@ -140,6 +229,11 @@ export class VoiceSession {
     } else if (event.kind === voiceUpstreamKinds.closed) {
       control.sendControl(voiceProtocol.server.closed, { reason: event.reason });
       socket.close(1011, voiceProtocol.closeReasons.upstreamClosed);
+      this.diagnostics?.emit({
+        kind: 'voice_session_closed',
+        visitId: this.visitId ?? 'unknown',
+        reason: 'UPSTREAM_CLOSED',
+      });
     }
   }
 
@@ -158,7 +252,7 @@ export class VoiceSession {
       if (this.closed) return;
       control.sendControl(voiceProtocol.server.error, {
         code: voiceProtocol.errorCodes.connectionLimit,
-        message: 'The voice session exceeded the MVP connection limit.',
+        message: voiceSessionMessages.connectionLimit,
       });
       this.closeSession(1008, voiceProtocol.errorCodes.connectionLimit);
     }, maxConnectionMs);
@@ -172,7 +266,7 @@ export class VoiceSession {
       if (this.closed) return;
       control.sendControl(voiceProtocol.server.error, {
         code: voiceProtocol.errorCodes.idleTimeout,
-        message: 'The voice session exceeded the idle limit.',
+        message: voiceSessionMessages.idleTimeout,
       });
       this.closeSession(1008, voiceProtocol.errorCodes.idleTimeout);
     }, idleTimeoutMs);

@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ok } from '#core/types/result';
 import type { VoiceUpstreamEvent, VoiceUpstreamProvider, VoiceUpstreamSession } from './types/voice-upstream.js';
-import type { VoiceControlSender } from './protocol.js';
-import { VoiceSession } from './voice-session.js';
+import { voiceProtocol, type VoiceControlSender } from './protocol.js';
+import { VoiceSession, voiceSessionMessages } from './voice-session.js';
 
 const controlSender = (): VoiceControlSender & { readonly sent: Array<{ type: string; payload?: unknown }> } => {
   const sent: Array<{ type: string; payload?: unknown }> = [];
@@ -29,6 +29,10 @@ const fakeSocket = () => {
     },
   };
 };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('VoiceSession', () => {
   it('starts once, forwards text/audio, and suppresses interrupted audio', async () => {
@@ -73,6 +77,101 @@ describe('VoiceSession', () => {
     session.dispose();
   });
 
+  it('rejects a second start after provider setup', async () => {
+    let connectCount = 0;
+    const provider: VoiceUpstreamProvider = {
+      async connect() {
+        connectCount += 1;
+        return ok({
+          sendAudio: () => {},
+          sendAudioEnd: () => {},
+          sendText: () => {},
+          close: () => {},
+        });
+      },
+    };
+    const control = controlSender();
+    const session = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: fakeSocket().socket,
+      control,
+      idleTimeoutMs: 60_000,
+      maxConnectionMs: 300_000,
+    });
+
+    await session.start('visit-1');
+    await session.start('visit-2');
+
+    expect(connectCount).toBe(1);
+    expect(control.sent).toContainEqual({
+      type: voiceProtocol.server.error,
+      payload: {
+        code: voiceProtocol.errorCodes.alreadyStarted,
+        message: voiceSessionMessages.alreadyStarted,
+      },
+    });
+  });
+
+  it('closes on idle timeout and connection limit', async () => {
+    vi.useFakeTimers();
+    let upstreamCloseCount = 0;
+    const provider: VoiceUpstreamProvider = {
+      async connect() {
+        return ok({
+          sendAudio: () => {},
+          sendAudioEnd: () => {},
+          sendText: () => {},
+          close: () => { upstreamCloseCount += 1; },
+        });
+      },
+    };
+
+    const idleControl = controlSender();
+    const idleSocket = fakeSocket();
+    const idleSession = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: idleSocket.socket,
+      control: idleControl,
+      idleTimeoutMs: 100,
+      maxConnectionMs: 300_000,
+    });
+    await idleSession.start('idle');
+    await vi.advanceTimersByTimeAsync(101);
+
+    expect(idleControl.sent).toContainEqual({
+      type: voiceProtocol.server.error,
+      payload: {
+        code: voiceProtocol.errorCodes.idleTimeout,
+        message: voiceSessionMessages.idleTimeout,
+      },
+    });
+    expect(idleSocket.closed).toContainEqual({ code: 1008, reason: voiceProtocol.errorCodes.idleTimeout });
+
+    const limitControl = controlSender();
+    const limitSocket = fakeSocket();
+    const limitSession = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: limitSocket.socket,
+      control: limitControl,
+      idleTimeoutMs: 300_000,
+      maxConnectionMs: 100,
+    });
+    await limitSession.start('limit');
+    await vi.advanceTimersByTimeAsync(101);
+
+    expect(limitControl.sent).toContainEqual({
+      type: voiceProtocol.server.error,
+      payload: {
+        code: voiceProtocol.errorCodes.connectionLimit,
+        message: voiceSessionMessages.connectionLimit,
+      },
+    });
+    expect(limitSocket.closed).toContainEqual({ code: 1008, reason: voiceProtocol.errorCodes.connectionLimit });
+  });
+
   it('rejects text and audio before provider setup', () => {
     const provider: VoiceUpstreamProvider = {
       async connect() {
@@ -95,8 +194,77 @@ describe('VoiceSession', () => {
 
     expect(control.sent.map((entry) => entry.payload)).toContainEqual({
       code: 'NOT_READY',
-      message: 'Start the voice session before sending control input.',
+      message: voiceSessionMessages.controlNotReady,
     });
+  });
+
+  it('forwards transcripts and upstream close events', async () => {
+    let emit: (event: VoiceUpstreamEvent) => void = () => {};
+    const upstream: VoiceUpstreamSession = {
+      sendAudio: () => {},
+      sendAudioEnd: () => {},
+      sendText: () => {},
+      close: () => {},
+    };
+    const provider: VoiceUpstreamProvider = {
+      async connect(_subject, _visitId, onEvent) {
+        emit = onEvent;
+        return ok(upstream);
+      },
+    };
+    const control = controlSender();
+    const fake = fakeSocket();
+    const session = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: fake.socket,
+      control,
+      idleTimeoutMs: 60_000,
+      maxConnectionMs: 300_000,
+    });
+
+    await session.start('visit-1');
+    emit({ kind: 'outputTranscript', text: 'Try a gentler setup.', isFinal: true });
+    emit({ kind: 'closed', reason: 'upstream_error' });
+
+    expect(control.sent).toContainEqual({
+      type: voiceProtocol.server.outputTranscript,
+      payload: { text: 'Try a gentler setup.', isFinal: true },
+    });
+    expect(control.sent).toContainEqual({
+      type: voiceProtocol.server.closed,
+      payload: { reason: 'upstream_error' },
+    });
+  });
+
+  it('does not send output audio to a non-open consumer', async () => {
+    let emit: (event: VoiceUpstreamEvent) => void = () => {};
+    const provider: VoiceUpstreamProvider = {
+      async connect(_subject, _visitId, onEvent) {
+        emit = onEvent;
+        return ok({
+          sendAudio: () => {},
+          sendAudioEnd: () => {},
+          sendText: () => {},
+          close: () => {},
+        });
+      },
+    };
+    const fake = fakeSocket();
+    fake.socket.readyState = 3;
+    const session = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: fake.socket,
+      control: controlSender(),
+      idleTimeoutMs: 60_000,
+      maxConnectionMs: 300_000,
+    });
+
+    await session.start('visit-1');
+    emit({ kind: 'outputAudio', data: Buffer.alloc(480) });
+
+    expect(fake.binary).toHaveLength(0);
   });
 
   it('closes the upstream session when disposed', async () => {
