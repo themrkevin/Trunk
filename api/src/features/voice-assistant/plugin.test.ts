@@ -43,22 +43,6 @@ const nextMessage = (socket: import('ws').WebSocket): Promise<{ type?: string; p
   });
 
 describe('voice assistant MVP WebSocket plugin', () => {
-  it('rejects an unauthenticated connection', async () => {
-    const provider = createFakeVoiceUpstreamProvider();
-    const app = buildApp(config, { authenticator, voiceUpstreamProvider: provider });
-
-    try {
-      await app.ready();
-      const socket = await app.injectWS('/v1/voice-assistant/sessions', {
-        headers: { authorization: 'Bearer wrong' },
-      });
-      await new Promise<void>((resolve) => socket.once('close', () => resolve()));
-      expect(provider.upstream.sentAudio).toHaveLength(0);
-    } finally {
-      await app.close();
-    }
-  });
-
   it('starts a fake upstream session and forwards text and audio', async () => {
     const connected: { subjectId: string | null; visitId: string | null } = {
       subjectId: null,
@@ -118,6 +102,34 @@ describe('voice assistant MVP WebSocket plugin', () => {
     }
   });
 
+  it('rejects a second session_start on the same connection', async () => {
+    const provider = createFakeVoiceUpstreamProvider();
+    const app = buildApp(config, { authenticator, voiceUpstreamProvider: provider });
+
+    try {
+      await app.ready();
+      const socket = await app.injectWS('/v1/voice-assistant/sessions', {
+        headers: { authorization: 'Bearer test' },
+      });
+      socket.send(JSON.stringify({
+        protocolVersion: 'voice-assistant/mvp',
+        type: 'session_start',
+        payload: { visitId: 'visit-1' },
+      }));
+      expect((await nextMessage(socket)).type).toBe('ready');
+
+      socket.send(JSON.stringify({
+        protocolVersion: 'voice-assistant/mvp',
+        type: 'session_start',
+        payload: { visitId: 'visit-2' },
+      }));
+      expect((await nextMessage(socket)).payload).toMatchObject({ code: 'ALREADY_STARTED' });
+      socket.close();
+    } finally {
+      await app.close();
+    }
+  });
+
   it('returns a typed provider setup failure', async () => {
     const provider: VoiceUpstreamProvider = {
       async connect() {
@@ -155,6 +167,30 @@ describe('voice assistant MVP WebSocket plugin', () => {
       socket.send('{bad json');
       expect((await nextMessage(socket)).type).toBe('error');
       socket.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('rejects an unauthenticated HTTP upgrade before provider setup', async () => {
+    const provider = createFakeVoiceUpstreamProvider();
+    const app = buildApp(config, { authenticator, voiceUpstreamProvider: provider });
+
+    try {
+      await app.ready();
+      const response = await app.inject({
+        method: 'GET',
+        url: '/v1/voice-assistant/sessions',
+        headers: {
+          authorization: 'Bearer wrong',
+          connection: 'upgrade',
+          upgrade: 'websocket',
+        },
+      });
+
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toMatchObject({ ok: false, error: { code: 'UNAUTHENTICATED' } });
+      expect(provider.upstream.sentAudio).toHaveLength(0);
     } finally {
       await app.close();
     }
