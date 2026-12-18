@@ -8,20 +8,13 @@ import type {
   VoiceUpstreamSession,
 } from './types/voice-upstream.js';
 import { voiceProtocol } from './protocol.js';
+import { geminiLiveMessageSchema } from './types/gemini-live-message.js';
 
 export type GoogleGeminiLiveProviderOptions = {
   readonly apiKey: string;
   readonly model: string;
   readonly setupDeadlineMs?: number;
 };
-
-type UnknownRecord = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is UnknownRecord =>
-  typeof value === 'object' && value !== null;
-
-const readString = (value: unknown): string | null =>
-  typeof value === 'string' ? value : null;
 
 export const createGoogleGeminiLiveProvider = (
   options: GoogleGeminiLiveProviderOptions,
@@ -61,44 +54,45 @@ export const createGoogleGeminiLiveProvider = (
           },
           callbacks: {
             onmessage: (message: unknown) => {
-              if (!isRecord(message)) return;
+              const parsed = geminiLiveMessageSchema.safeParse(message);
+              if (!parsed.success) return;
 
-              const serverContent = isRecord(message.serverContent)
-                ? message.serverContent
-                : null;
-              if (serverContent?.interrupted === true) {
+              const serverContent = parsed.data.serverContent;
+              if (!serverContent) return;
+
+              if (serverContent.interrupted === true) {
                 onEvent({ kind: voiceUpstreamKinds.interrupted });
               }
 
-              if (serverContent?.turnComplete === true) {
+              if (serverContent.turnComplete === true) {
                 onEvent({ kind: voiceUpstreamKinds.turnCompleted });
               }
 
-              const inputTranscript = serverContent !== null && isRecord(serverContent.inputTranscription)
-                ? readString(serverContent.inputTranscription.text)
-                : null;
-              if (inputTranscript !== null && serverContent !== null) {
-                onEvent({ kind: voiceUpstreamKinds.inputTranscript, text: inputTranscript, isFinal: serverContent.turnComplete === true });
+              const inputTranscript = serverContent.inputTranscription?.text;
+              if (inputTranscript !== undefined) {
+                onEvent({
+                  kind: voiceUpstreamKinds.inputTranscript,
+                  text: inputTranscript,
+                  isFinal: serverContent.turnComplete === true,
+                });
               }
 
-              const outputTranscript = serverContent !== null && isRecord(serverContent.outputTranscription)
-                ? readString(serverContent.outputTranscription.text)
-                : null;
-              if (outputTranscript !== null && serverContent !== null) {
-                onEvent({ kind: voiceUpstreamKinds.outputTranscript, text: outputTranscript, isFinal: serverContent.turnComplete === true });
+              const outputTranscript = serverContent.outputTranscription?.text;
+              if (outputTranscript !== undefined) {
+                onEvent({
+                  kind: voiceUpstreamKinds.outputTranscript,
+                  text: outputTranscript,
+                  isFinal: serverContent.turnComplete === true,
+                });
               }
 
-              if (isRecord(serverContent?.modelTurn)) {
-                const parts = Array.isArray(serverContent.modelTurn.parts)
-                  ? serverContent.modelTurn.parts
-                  : [];
-                for (const part of parts) {
-                  if (!isRecord(part) || !isRecord(part.inlineData)) continue;
-                  const mimeType = readString(part.inlineData.mimeType);
-                  const encoded = readString(part.inlineData.data);
-                  if (mimeType?.startsWith('audio/') && encoded !== null) {
-                    onEvent({ kind: voiceUpstreamKinds.outputAudio, data: Buffer.from(encoded, 'base64') });
-                  }
+              for (const part of serverContent.modelTurn?.parts ?? []) {
+                const inlineData = 'inlineData' in part ? part.inlineData : undefined;
+                if (inlineData?.mimeType?.startsWith('audio/') && inlineData.data !== undefined) {
+                  onEvent({
+                    kind: voiceUpstreamKinds.outputAudio,
+                    data: Buffer.from(inlineData.data, 'base64'),
+                  });
                 }
               }
             },
