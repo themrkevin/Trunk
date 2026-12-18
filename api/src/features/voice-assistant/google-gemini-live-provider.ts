@@ -1,4 +1,4 @@
-import { GoogleGenAI, Modality } from '@google/genai';
+import { GoogleGenAI, Modality, Type } from '@google/genai';
 import type { AuthenticatedSubject } from '#core/auth';
 import { err, ok } from '#core/types/result';
 import { voiceUpstreamKinds } from './types/voice-upstream.js';
@@ -9,6 +9,8 @@ import type {
 } from './types/voice-upstream.js';
 import { voiceProtocol } from './protocol.js';
 import { geminiLiveMessageSchema } from './types/gemini-live-message.js';
+import { geminiToolCallMessageSchema } from './types/gemini-tool-message.js';
+import { raceAnomaliesToolName } from '#features/agent-tools/anomalies/race-anomalies-tool';
 
 export type GoogleGeminiLiveProviderOptions = {
   readonly apiKey: string;
@@ -43,7 +45,21 @@ export const createGoogleGeminiLiveProvider = (
           config: {
             abortSignal: abortController.signal,
             responseModalities: [Modality.AUDIO],
-            systemInstruction: 'You are RaceEngineer, a calm and safety-conscious GT7 tuning voice assistant. This MVP has no race recording, extracted evidence, setup snapshot, car identity, preferences, or prior tuning memory. Answer general tuning questions clearly and do not claim to know facts outside the conversation. Never apply or save settings.',
+            systemInstruction: `You are RaceEngineer, a calm and safety-conscious GT7 tuning voice assistant. Use ${raceAnomaliesToolName} when the user asks about race anomalies and provides or selects a known contentHash. The tool returns evidence-derived domain cautions and data warnings only. Never invent evidence, root-cause certainty, car identity, setup values, or prior tuning memory. Never apply or save settings.`,
+            tools: [{ functionDeclarations: [{
+              name: 'get_race_anomalies',
+              description: 'Get account-scoped GT7 race anomalies derived from evidence domain cautions and data warnings.',
+              parameters: {
+                type: Type.OBJECT,
+                properties: {
+                  contentHash: { type: Type.STRING, description: 'The race recording content hash.' },
+                  lapNumber: { type: Type.INTEGER, description: 'Optional lap number filter.' },
+                  cornerIndex: { type: Type.INTEGER, description: 'Optional corner index filter.' },
+                  limit: { type: Type.INTEGER, description: 'Maximum race anomalies to return, from 1 to 16.' },
+                },
+                required: ['contentHash'],
+              },
+            }] }],
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             realtimeInputConfig: {
@@ -54,6 +70,24 @@ export const createGoogleGeminiLiveProvider = (
           },
           callbacks: {
             onmessage: (message: unknown) => {
+              const toolParsed = geminiToolCallMessageSchema.safeParse(message);
+              if (toolParsed.success) {
+                for (const call of toolParsed.data.toolCall?.functionCalls ?? []) {
+                  if (call.id !== undefined && call.name !== undefined) {
+                    onEvent({
+                      kind: voiceUpstreamKinds.toolRequested,
+                      callId: call.id,
+                      name: call.name,
+                      arguments: call.args ?? {},
+                    });
+                  }
+                }
+                const cancelledIds = toolParsed.data.toolCallCancellation?.ids;
+                if (cancelledIds !== undefined) {
+                  onEvent({ kind: voiceUpstreamKinds.toolCancelled, callIds: cancelledIds });
+                }
+              }
+
               const parsed = geminiLiveMessageSchema.safeParse(message);
               if (!parsed.success) return;
 
@@ -118,6 +152,15 @@ export const createGoogleGeminiLiveProvider = (
         },
         sendAudioEnd: () => {
           session.sendRealtimeInput({ audioStreamEnd: true });
+        },
+        sendToolResponse: (response) => {
+          session.sendToolResponse({
+            functionResponses: [{
+              id: response.callId,
+              name: response.name,
+              response: response.response,
+            }],
+          });
         },
         sendText: (text: string) => {
           session.sendClientContent({

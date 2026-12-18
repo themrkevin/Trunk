@@ -15,7 +15,8 @@
     "start": "npm run start --workspace api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "test:watch": "npm run test:watch --workspace api"
+    "test:watch": "npm run test:watch --workspace api",
+    "probe:race-anomalies": "zsh -c 'source scripts/secrets.zsh && exec node scripts/probe-race-anomalies-live.mjs'"
   },
   "repository": {
     "type": "git",

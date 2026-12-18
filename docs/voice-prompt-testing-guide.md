@@ -1,6 +1,6 @@
 # Voice Prompt Live Testing Guide
 
-> Last updated: 2026-12-15
+> Last updated: 2026-12-18
 >
 > This is the operator-facing guide for live voice-proxy testing. It is separate
 > from implementation planning and is not part of CI.
@@ -10,8 +10,8 @@
 This guide verifies real provider and network behavior that the fake upstream
 tests cannot prove. It is opt-in and may require credentials or incur provider usage.
 
-A successful smoke test demonstrates transport behavior only. It does not verify:
-- Evidence tools or race-session retrieval.
+A successful smoke test demonstrates transport behavior only. It does not by itself verify:
+- Live `get_race_anomalies` invocation or account-scoped race-session retrieval.
 - Tuning correctness or setup recommendations.
 - Recording selection or car identity.
 - Native app playback or microphone barge-in quality.
@@ -244,5 +244,17 @@ The MVP is ready to proceed when:
 - Disconnect cleanup works for downstream and upstream failures.
 - The process remains within observed setup, idle, frame, and queue limits.
 
-No pass is claimed for evidence tools or acoustic barge-in. Those require later
-specific test phases.
+Hermetic race-anomaly and voice-session lifecycle tests pass. An opt-in direct
+provider probe validates Live tool declaration and matching-ID response delivery:
+
+```zsh
+npm run probe:race-anomalies
+```
+
+The direct probe uses synthetic anomaly data and does not verify account-scoped
+race-session retrieval, cancellation, or native-device acoustic barge-in. Those
+remain separate live phases.
+
+A 2026-12-18 run passed the provider portion: setup acknowledged, one anomaly
+tool call was received, one matching call-ID result was sent, nineteen audio
+chunks were counted, and the post-tool turn completed.
