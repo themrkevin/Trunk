@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import fastifyWebsocket from '@fastify/websocket';
 import type { Authenticator } from '#core/auth';
 import type { TrunkConfig } from '#core/config';
 import { createRaceSessionFeature, type RaceSessionFeatureDependencies } from '#features/race-sessions/feature';
@@ -7,10 +8,14 @@ import { createGoogleGenAIProvider } from '#features/realtime-credentials/google
 import { realtimeCredentialsPlugin } from '#features/realtime-credentials/plugin';
 import { createIssueRealtimeCredentialService } from '#features/realtime-credentials/service';
 import { raceSessionsPlugin } from '#features/race-sessions/plugin';
+import { voiceAssistantPlugin } from '#features/voice-assistant/plugin';
+import { createGoogleGeminiLiveProvider } from '#features/voice-assistant/google-gemini-live-provider';
+import type { VoiceUpstreamProvider } from '#features/voice-assistant/types/voice-upstream';
 
 export type AppDependencies = {
   readonly authenticator?: Authenticator;
   readonly provider?: RealtimeCredentialProvider;
+  readonly voiceUpstreamProvider?: VoiceUpstreamProvider;
 } & RaceSessionFeatureDependencies;
 
 export type TrunkApp = FastifyInstance & {
@@ -44,9 +49,15 @@ export const buildApp = (config: TrunkConfig, dependencies: AppDependencies = {}
     ...dependencies,
     onError: dependencies.onError ?? ((message, error) => app.log.error({ err: error }, message)),
   });
+  const voiceUpstreamProvider = dependencies.voiceUpstreamProvider ?? createGoogleGeminiLiveProvider({
+    apiKey: config.geminiApiKey,
+    model: config.geminiModel,
+  });
 
+  void app.register(fastifyWebsocket);
   void app.register(realtimeCredentialsPlugin, { authenticator, service });
   void app.register(raceSessionsPlugin, { authenticator, service: raceSessionFeature.service });
+  void app.register(voiceAssistantPlugin, { authenticator, provider: voiceUpstreamProvider });
   app.addHook('onClose', async () => raceSessionFeature.close());
   return Object.assign(app, {
     startBackgroundTasks: () => raceSessionFeature.start(),
