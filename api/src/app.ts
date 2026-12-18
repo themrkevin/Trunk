@@ -11,6 +11,8 @@ import { raceSessionsPlugin } from '#features/race-sessions/plugin';
 import { voiceAssistantPlugin } from '#features/voice-assistant/plugin';
 import { createGoogleGeminiLiveProvider } from '#features/voice-assistant/google-gemini-live-provider';
 import type { VoiceUpstreamProvider } from '#features/voice-assistant/types/voice-upstream';
+import { createRaceAnomalyQuery } from '#features/race-sessions/anomalies/anomaly-query';
+import { createRaceAnomaliesTool } from '#features/agent-tools/anomalies/race-anomalies-tool';
 
 export type AppDependencies = {
   readonly authenticator?: Authenticator;
@@ -53,11 +55,17 @@ export const buildApp = (config: TrunkConfig, dependencies: AppDependencies = {}
     apiKey: config.geminiApiKey,
     model: config.geminiModel,
   });
+  const anomalyQuery = createRaceAnomalyQuery(raceSessionFeature.service);
+  const raceAnomaliesTool = createRaceAnomaliesTool(anomalyQuery);
 
   void app.register(fastifyWebsocket);
   void app.register(realtimeCredentialsPlugin, { authenticator, service });
   void app.register(raceSessionsPlugin, { authenticator, service: raceSessionFeature.service });
-  void app.register(voiceAssistantPlugin, { authenticator, provider: voiceUpstreamProvider });
+  void app.register(voiceAssistantPlugin, {
+    authenticator,
+    provider: voiceUpstreamProvider,
+    raceAnomaliesTool,
+  });
   app.addHook('onClose', async () => raceSessionFeature.close());
   return Object.assign(app, {
     startBackgroundTasks: () => raceSessionFeature.start(),

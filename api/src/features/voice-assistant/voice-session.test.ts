@@ -43,6 +43,7 @@ describe('VoiceSession', () => {
       sendAudio: (data) => sentAudio.push(Buffer.from(data)),
       sendAudioEnd: () => {},
       sendText: (text) => sentText.push(text),
+      sendToolResponse: () => {},
       close: () => {},
     };
     const provider: VoiceUpstreamProvider = {
@@ -265,6 +266,59 @@ describe('VoiceSession', () => {
     emit({ kind: 'outputAudio', data: Buffer.alloc(480) });
 
     expect(fake.binary).toHaveLength(0);
+  });
+
+  it('executes evidence tool requests and returns the matching response', async () => {
+    let emit: (event: VoiceUpstreamEvent) => void = () => {};
+    const toolResponses: unknown[] = [];
+    const upstream: VoiceUpstreamSession = {
+      sendAudio: () => {},
+      sendAudioEnd: () => {},
+      sendText: () => {},
+      sendToolResponse: (response) => toolResponses.push(response),
+      close: () => {},
+    };
+    const provider: VoiceUpstreamProvider = {
+      async connect(_subject, _visitId, onEvent) {
+        emit = onEvent;
+        return ok(upstream);
+      },
+    };
+    const fake = fakeSocket();
+    const session = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: fake.socket,
+      control: controlSender(),
+      idleTimeoutMs: 60_000,
+      maxConnectionMs: 300_000,
+      raceAnomaliesTool: {
+        async execute() {
+          return ok({
+            status: 'missing',
+            contentHash: 'hash-1',
+            message: 'No race evidence session was found for this content hash.',
+          });
+        },
+      },
+    });
+
+    await session.start('visit-1');
+    emit({
+      kind: 'toolRequested',
+      callId: 'call-1',
+      name: 'get_race_anomalies',
+      arguments: { contentHash: 'hash-1' },
+    });
+
+    await vi.waitFor(() => {
+      expect(toolResponses).toHaveLength(1);
+    });
+    expect(toolResponses[0]).toMatchObject({
+      callId: 'call-1',
+      name: 'get_race_anomalies',
+      response: { status: 'missing', contentHash: 'hash-1' },
+    });
   });
 
   it('closes the upstream session when disposed', async () => {

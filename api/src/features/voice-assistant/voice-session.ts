@@ -3,6 +3,11 @@ import { voiceUpstreamKinds, type VoiceUpstreamEvent, type VoiceUpstreamProvider
 import { voiceProtocol, type VoiceControlSender } from './protocol.js';
 import { createVoiceDiagnostics } from './voice-diagnostics.js';
 import {
+  raceAnomaliesToolInputSchema,
+  raceAnomaliesToolName,
+  type RaceAnomaliesTool,
+} from '#features/agent-tools/anomalies/race-anomalies-tool';
+import {
   voiceDiagnosticKinds,
   voiceDiagnosticOutcomes,
   type VoiceDiagnostics,
@@ -34,6 +39,8 @@ export type VoiceSessionOptions = {
   readonly idleTimeoutMs: number;
   readonly maxConnectionMs: number;
   readonly diagnosticsLogger?: VoiceDiagnosticsLogger;
+  readonly toolTimeoutMs?: number;
+  readonly raceAnomaliesTool?: RaceAnomaliesTool;
 };
 
 export class VoiceSession {
@@ -44,6 +51,8 @@ export class VoiceSession {
   private connectionTimer: ReturnType<typeof setTimeout> | null = null;
   private visitId: string | null = null;
   private diagnostics: VoiceDiagnostics | null = null;
+  private readonly pendingTools = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly cancelledTools = new Set<string>();
 
   constructor(private readonly options: VoiceSessionOptions) {}
 
@@ -226,6 +235,16 @@ export class VoiceSession {
       this.interrupted = false;
       this.resetIdleTimer();
       control.sendControl(voiceProtocol.server.turnCompleted);
+    } else if (event.kind === voiceUpstreamKinds.toolRequested) {
+      void this.executeTool(event.callId, event.name, event.arguments);
+    } else if (event.kind === voiceUpstreamKinds.toolCancelled) {
+      for (const callId of event.callIds) {
+        this.cancelledTools.add(callId);
+        const timeout = this.pendingTools.get(callId);
+        if (timeout !== undefined) clearTimeout(timeout);
+        this.pendingTools.delete(callId);
+        this.recordToolCompleted('unknown', 'cancelled', 0);
+      }
     } else if (event.kind === voiceUpstreamKinds.closed) {
       control.sendControl(voiceProtocol.server.closed, { reason: event.reason });
       socket.close(1011, voiceProtocol.closeReasons.upstreamClosed);
@@ -234,6 +253,78 @@ export class VoiceSession {
         visitId: this.visitId ?? 'unknown',
         reason: 'UPSTREAM_CLOSED',
       });
+    }
+  }
+
+  private async executeTool(
+    callId: string,
+    name: string,
+    args: Readonly<Record<string, unknown>>,
+  ): Promise<void> {
+    if (this.cancelledTools.has(callId) || this.pendingTools.has(callId)) return;
+
+    this.recordToolStarted(name);
+    const startedAt = Date.now();
+    const timeoutMs = this.options.toolTimeoutMs ?? 5_000;
+
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+    }, timeoutMs);
+    this.pendingTools.set(callId, timeout);
+
+    try {
+      if (name !== raceAnomaliesToolName) {
+        throw new Error(`Unsupported voice tool: ${name}`);
+      }
+
+      const parsed = raceAnomaliesToolInputSchema.safeParse(args);
+      if (!parsed.success) {
+        throw new Error('INVALID_INPUT');
+      }
+
+      const raceAnomaliesTool = this.options.raceAnomaliesTool;
+      if (raceAnomaliesTool === undefined) {
+        throw new Error('STORE_UNAVAILABLE');
+      }
+
+      const result = await raceAnomaliesTool.execute(this.options.subject, parsed.data);
+      if (timedOut || this.cancelledTools.has(callId) || this.closed) {
+        this.recordToolCompleted(name, 'timeout', Date.now() - startedAt);
+        return;
+      }
+
+      if (!result.ok) {
+        this.upstream?.sendToolResponse?.({
+          callId,
+          name,
+          response: { status: 'failed', code: result.error.code, message: result.error.message },
+        });
+        this.recordToolCompleted(name, 'failed', Date.now() - startedAt);
+        return;
+      }
+
+      this.upstream?.sendToolResponse?.({
+        callId,
+        name,
+        response: { ...result.data },
+      });
+      this.recordToolCompleted(name, 'success', Date.now() - startedAt);
+    } catch (error) {
+      if (timedOut || this.cancelledTools.has(callId) || this.closed) {
+        this.recordToolCompleted(name, 'timeout', Date.now() - startedAt);
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'STORE_UNAVAILABLE';
+      this.upstream?.sendToolResponse?.({
+        callId,
+        name,
+        response: { status: 'failed', code: message, message },
+      });
+      this.recordToolCompleted(name, 'failed', Date.now() - startedAt);
+    } finally {
+      clearTimeout(timeout);
+      this.pendingTools.delete(callId);
     }
   }
 
