@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { AuthenticatedSubject } from '#core/auth';
-import type { CornerEvidenceJson } from '#core/db/schema';
 import type { RaceSessionService } from '../service.js';
 import type { RaceSessionRecord } from '../types/race-session-store.js';
 import { createRaceAnomalyQuery } from './anomaly-query.js';
+import type { CornerEvidenceJson } from '../evidence/types/corner-evidence-json.js';
 
 const subject: AuthenticatedSubject = { id: 'user-1' };
 
@@ -42,9 +42,19 @@ const corner: CornerEvidenceJson = {
     aeroInfluence: 'unavailable',
   },
   dataWarnings: ['insufficient_speed_range'],
+  potentialAnomalies: [{
+    anomalyClass: 'gripUtilization',
+    confirmationStatus: 'candidate',
+    confidence: 0.87,
+    supportingVariables: ['entrySpeed', 'exitSpeed', 'exitThrottle', 'exitAcceleration'],
+    reasonCodes: ['insufficient_speed_range'],
+  }],
 };
 
-const completedSession = (evidence: readonly CornerEvidenceJson[] = [corner]): RaceSessionRecord => ({
+const completedSession = (
+  evidence: readonly CornerEvidenceJson[] = [corner],
+  overrides: Partial<RaceSessionRecord> = {},
+): RaceSessionRecord => ({
   id: 'session-1',
   userId: 'user-1',
   contentHash: 'content-1',
@@ -66,6 +76,7 @@ const completedSession = (evidence: readonly CornerEvidenceJson[] = [corner]): R
   createdAt: new Date('2026-12-18T00:00:00Z'),
   updatedAt: new Date('2026-12-18T00:00:00Z'),
   extractedAt: new Date('2026-12-18T00:01:00Z'),
+  ...overrides,
 });
 
 const fakeService = (session: RaceSessionRecord | null): RaceSessionService => ({
@@ -78,7 +89,7 @@ describe('race anomaly query', () => {
   it('returns domain cautions and data warnings for matching corners', async () => {
     const query = createRaceAnomalyQuery(fakeService(completedSession()));
     const result = await query.execute(subject, {
-      contentHash: 'content-1',
+      raceSessionHash: 'content-1',
       lapNumber: 4,
       cornerIndex: 2,
       limit: 8,
@@ -88,18 +99,21 @@ describe('race anomaly query', () => {
       ok: true,
       data: {
         status: 'available',
-        contentHash: 'content-1',
+        raceSessionHash: 'content-1',
         carCode: 1234,
         lapFirst: 3,
         lapLast: 5,
         anomalyCount: 2,
         anomalies: [
           {
-            kind: 'domain-caution',
+            kind: 'potential-anomaly',
             lapNumber: 4,
             cornerIndex: 2,
             evidenceConfidence: 0.87,
-            domain: 'gripUtilization',
+            anomalyClass: 'gripUtilization',
+            confirmationStatus: 'candidate',
+            supportingVariables: ['entrySpeed', 'exitSpeed', 'exitThrottle', 'exitAcceleration'],
+            reasonCodes: ['insufficient_speed_range'],
           },
           {
             kind: 'data-warning',
@@ -110,6 +124,60 @@ describe('race anomaly query', () => {
           },
         ],
       },
+    });
+  });
+
+  it('returns missing, processing, and failed evidence states', async () => {
+    const missing = createRaceAnomalyQuery(fakeService(null));
+    const processing = createRaceAnomalyQuery(fakeService(completedSession([], { status: 'processing', evidence: null })));
+    const failed = createRaceAnomalyQuery(fakeService(completedSession([], { status: 'failed', evidence: null, error: 'worker failed' })));
+
+    await expect(missing.execute(subject, { raceSessionHash: 'missing-hash', limit: 8 })).resolves.toMatchObject({
+      ok: true,
+      data: { status: 'missing', raceSessionHash: 'missing-hash' },
+    });
+    await expect(processing.execute(subject, { raceSessionHash: 'processing-hash', limit: 8 })).resolves.toMatchObject({
+      ok: true,
+      data: { status: 'processing', raceSessionHash: 'processing-hash' },
+    });
+    await expect(failed.execute(subject, { raceSessionHash: 'failed-hash', limit: 8 })).resolves.toMatchObject({
+      ok: true,
+      data: { status: 'failed', raceSessionHash: 'failed-hash', message: 'worker failed' },
+    });
+  });
+
+  it('does not return evidence belonging to another account', async () => {
+    const service: RaceSessionService = {
+      resolve: async () => ({ ok: true, data: { kind: 'completed', session: completedSession() } }),
+      getJob: async () => ({ ok: true, data: null }),
+      getSession: async (requestSubject, raceSessionHash) => {
+        if (requestSubject.id !== 'user-1' || raceSessionHash !== 'content-1') {
+          return { ok: true, data: null };
+        }
+        return { ok: true, data: completedSession() };
+      },
+    };
+    const query = createRaceAnomalyQuery(service);
+
+    await expect(query.execute({ id: 'other-user' }, { raceSessionHash: 'content-1', limit: 8 })).resolves.toMatchObject({
+      ok: true,
+      data: { status: 'missing' },
+    });
+  });
+
+  it('maps store failures to typed unavailable errors', async () => {
+    const service: RaceSessionService = {
+      resolve: async () => ({ ok: false, error: { code: 'STORE_UNAVAILABLE', message: 'database unavailable' } }),
+      getJob: async () => ({ ok: true, data: null }),
+      getSession: async () => ({ ok: false, error: { code: 'STORE_UNAVAILABLE', message: 'database unavailable' } }),
+    };
+
+    await expect(createRaceAnomalyQuery(service).execute(subject, {
+      raceSessionHash: 'content-1',
+      limit: 8,
+    })).resolves.toEqual({
+      ok: false,
+      error: { code: 'STORE_UNAVAILABLE', message: 'database unavailable' },
     });
   });
 
@@ -124,12 +192,46 @@ describe('race anomaly query', () => {
         aeroInfluence: 'ready',
       },
       dataWarnings: [],
+      potentialAnomalies: [],
     };
     const query = createRaceAnomalyQuery(fakeService(completedSession([readyCorner])));
 
-    await expect(query.execute(subject, { contentHash: 'content-1', limit: 8 })).resolves.toMatchObject({
+    await expect(query.execute(subject, { raceSessionHash: 'content-1', limit: 8 })).resolves.toMatchObject({
       ok: true,
       data: { status: 'available', anomalyCount: 0, anomalies: [] },
+    });
+  });
+
+  it('returns potential anomalies for candidate records', async () => {
+    const candidateCorner: CornerEvidenceJson = {
+      ...corner,
+      dataWarnings: [],
+      potentialAnomalies: [{
+        anomalyClass: 'gripUtilization',
+        confirmationStatus: 'candidate',
+        confidence: 0.9,
+        supportingVariables: ['entrySpeed', 'exitSpeed', 'exitThrottle', 'exitAcceleration'],
+        reasonCodes: ['insufficient_speed_range'],
+      }],
+    };
+    const query = createRaceAnomalyQuery(fakeService(completedSession([candidateCorner])));
+
+    await expect(query.execute(subject, { raceSessionHash: 'content-1', limit: 8 })).resolves.toMatchObject({
+      ok: true,
+      data: {
+        status: 'available',
+        anomalyCount: 1,
+        anomalies: [{
+          kind: 'potential-anomaly',
+          lapNumber: 4,
+          cornerIndex: 2,
+          evidenceConfidence: 0.9,
+          anomalyClass: 'gripUtilization',
+          confirmationStatus: 'candidate',
+          supportingVariables: ['entrySpeed', 'exitSpeed', 'exitThrottle', 'exitAcceleration'],
+          reasonCodes: ['insufficient_speed_range'],
+        }],
+      },
     });
   });
 });

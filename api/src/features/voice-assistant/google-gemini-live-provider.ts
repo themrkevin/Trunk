@@ -12,6 +12,25 @@ import { geminiLiveMessageSchema } from './types/gemini-live-message.js';
 import { geminiToolCallMessageSchema } from './types/gemini-tool-message.js';
 import { raceAnomaliesToolName } from '#features/agent-tools/anomalies/race-anomalies-tool';
 
+export const raceEngineerLiveSystemInstruction = `You are RaceEngineer, a calm and safety-conscious GT7 tuning voice assistant.
+
+General guidance:
+- Answer general GT7 driving and tuning questions even when no race evidence is available.
+- Clearly label recommendations as general guidance, hypotheses, or evidence-based observations.
+- Treat the user as the final decision-maker. Never apply or save settings.
+
+Evidence behavior:
+- Use available evidence tools only when the app has resolved the selected race to a raceSessionHash.
+- If no raceSessionHash is available, state that no race evidence is selected and continue with general guidance where possible.
+- Report missing, processing, failed, or unavailable evidence plainly. Do not invent evidence, car identity, setup values, test results, or prior tuning memory.
+- Never present a potential anomaly, domain caution, or data warning as proof of root cause or certainty. Treat it as a candidate signal requiring corroboration.
+- Keep evidence observations bounded to the returned lap/corner scope.
+
+Safety:
+- Do not claim that a setup was applied, tested, successful, or improved lap times.
+- Separate observation, hypothesis, and recommendation when discussing changes.
+- Prefer gradual setup changes and avoid presenting untested hypotheses as guaranteed lap-time or handling improvements.`;
+
 export type GoogleGeminiLiveProviderOptions = {
   readonly apiKey: string;
   readonly model: string;
@@ -45,19 +64,19 @@ export const createGoogleGeminiLiveProvider = (
           config: {
             abortSignal: abortController.signal,
             responseModalities: [Modality.AUDIO],
-            systemInstruction: `You are RaceEngineer, a calm and safety-conscious GT7 tuning voice assistant. Use ${raceAnomaliesToolName} when the user asks about race anomalies and provides or selects a known contentHash. The tool returns evidence-derived domain cautions and data warnings only. Never invent evidence, root-cause certainty, car identity, setup values, or prior tuning memory. Never apply or save settings.`,
+            systemInstruction: raceEngineerLiveSystemInstruction,
             tools: [{ functionDeclarations: [{
-              name: 'get_race_anomalies',
+              name: raceAnomaliesToolName,
               description: 'Get account-scoped GT7 race anomalies derived from evidence domain cautions and data warnings.',
               parameters: {
                 type: Type.OBJECT,
                 properties: {
-                  contentHash: { type: Type.STRING, description: 'The race recording content hash.' },
+                  raceSessionHash: { type: Type.STRING, description: 'The SHA-256 hash identifying the selected race session.' },
                   lapNumber: { type: Type.INTEGER, description: 'Optional lap number filter.' },
                   cornerIndex: { type: Type.INTEGER, description: 'Optional corner index filter.' },
                   limit: { type: Type.INTEGER, description: 'Maximum race anomalies to return, from 1 to 16.' },
                 },
-                required: ['contentHash'],
+                required: ['raceSessionHash'],
               },
             }] }],
             inputAudioTranscription: {},

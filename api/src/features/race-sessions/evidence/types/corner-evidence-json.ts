@@ -1,0 +1,34 @@
+import type { CornerEvidenceDomainTagsJson } from './domain-tags-json.js';
+import type { PotentialAnomalyJson } from './potential-anomaly-json.js';
+
+export type CornerEvidenceJson = {
+  readonly cornerIndex: number;
+  readonly lapNumber: number;
+  readonly anchorLapTimeSeconds: number | null;
+  readonly anchorSessionTimeSeconds: number;
+  readonly entryLapTimeSeconds: number | null;
+  readonly entrySessionTimeSeconds: number;
+  readonly minimumSpeedLapTimeSeconds: number | null;
+  readonly minimumSpeedSessionTimeSeconds: number;
+  readonly exitLapTimeSeconds: number | null;
+  readonly exitSessionTimeSeconds: number;
+  readonly throttlePickupLapTimeSeconds: number | null;
+  readonly throttlePickupSessionTimeSeconds: number | null;
+  readonly entrySpeedMetersPerSecond: number;
+  readonly minimumSpeedMetersPerSecond: number;
+  readonly exitSpeedMetersPerSecond: number;
+  readonly speedRecoveryMetersPerSecond: number;
+  readonly peakLateralCentripetalG: number;
+  readonly entryGear: number;
+  readonly minimumSpeedGear: number;
+  readonly exitGear: number;
+  readonly entryBrake: number;
+  readonly exitThrottle: number;
+  readonly throttlePickupDelaySeconds: number | null;
+  readonly exitAccelerationEstimateMetersPerSecondSquared: number;
+  readonly isPossibleCorner: boolean;
+  readonly evidenceConfidence: number;
+  readonly domainTags: CornerEvidenceDomainTagsJson;
+  readonly dataWarnings: readonly string[];
+  readonly potentialAnomalies?: readonly PotentialAnomalyJson[];
+};

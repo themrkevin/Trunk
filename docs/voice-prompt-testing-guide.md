@@ -244,17 +244,37 @@ The MVP is ready to proceed when:
 - Disconnect cleanup works for downstream and upstream failures.
 - The process remains within observed setup, idle, frame, and queue limits.
 
-Hermetic race-anomaly and voice-session lifecycle tests pass. An opt-in direct
+Hermetic race-anomaly and voice-session lifecycle tests pass. Current
+`domain-caution` tags and `data-warning` entries are worker-produced candidate
+signals only; they are not confirmed anomalies until corroborated across laps,
+corners, and independent telemetry variables.
+
+An opt-in direct
 provider probe validates Live tool declaration and matching-ID response delivery:
 
 ```zsh
 npm run probe:race-anomalies
 ```
 
-The direct probe uses synthetic anomaly data and does not verify account-scoped
-race-session retrieval, cancellation, or native-device acoustic barge-in. Those
-remain separate live phases.
+The direct probe uses synthetic anomaly data and now observes provider tool
+cancellation IDs for a pending call. It does not verify account-scoped race-session
+retrieval or native-device acoustic barge-in.
+
+For account isolation, use the authenticated race-session API:
+
+- Create or complete a synthetic race session as `test-user`.
+- Request it with `Authorization: Bearer test-token` and expect `200`.
+- Repeat with a different authenticated subject and expect `404`/`SESSION_NOT_FOUND`.
+- Verify the anomaly tool receives only the subject's own resolved session.
+
+For provider cancellation, run `npm run probe:race-anomalies` and record whether
+`cancellationIdsReceived` and `cancellationMatchedPendingTool` are both observed.
+Absence of cancellation IDs is inconclusive, not a pass or a failure.
+
+A 2026-12-21 run passed normal provider tool delivery: setup acknowledged, one
+anomaly tool call was received, one matching call-ID result was sent, thirteen
+audio chunks were counted, and the post-tool turn completed. Synthetic activity
+was sent, but the provider returned zero cancellation IDs, so cancellation support
+remains inconclusive rather than failed or confirmed.
 
 A 2026-12-18 run passed the provider portion: setup acknowledged, one anomaly
-tool call was received, one matching call-ID result was sent, nineteen audio
-chunks were counted, and the post-tool turn completed.
