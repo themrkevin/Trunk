@@ -66,6 +66,13 @@ const cornerEvidenceSchema = z.object({
     aeroInfluence: z.enum(['ready', 'caution', 'unavailable']),
   }).strict(),
   dataWarnings: z.array(z.string()),
+  potentialAnomalies: z.array(z.object({
+    anomalyClass: z.enum(['rideControl', 'platformContact', 'gripUtilization', 'suspensionBehavior', 'aeroInfluence']),
+    confirmationStatus: z.enum(['candidate', 'corroborated', 'rejected', 'notConfirmed']),
+    confidence: z.number(),
+    supportingVariables: z.array(z.string()),
+    reasonCodes: z.array(z.string()),
+  }).strict()).optional().default([]),
 }).strict();
 
 export const completeExtractionPayloadSchema = z.object({
