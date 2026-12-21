@@ -20,3 +20,7 @@
 ## Git & Terminal Guardrails
 - Read-only inspection commands allowed (`git status`, `git diff`, `git log`).
 - Never stage, commit, push, reset, or alter credentials.
+
+## API File and Code Patterns
+- API source follows `.github/instructions/api-typescript.instructions.md`.
+- Keep public/contracts in nearby `types/` files, prefer destructured factory/options state, and split files around stable responsibilities before they grow large.

@@ -268,7 +268,7 @@ describe('VoiceSession', () => {
     expect(fake.binary).toHaveLength(0);
   });
 
-  it('executes evidence tool requests and returns the matching response', async () => {
+  it('executes race anomaly tool requests and returns the matching response', async () => {
     let emit: (event: VoiceUpstreamEvent) => void = () => {};
     const toolResponses: unknown[] = [];
     const upstream: VoiceUpstreamSession = {
@@ -296,8 +296,8 @@ describe('VoiceSession', () => {
         async execute() {
           return ok({
             status: 'missing',
-            contentHash: 'hash-1',
-            message: 'No race evidence session was found for this content hash.',
+            raceSessionHash: 'hash-1',
+            message: 'No race evidence session was found for this race session hash.',
           });
         },
       },
@@ -308,7 +308,7 @@ describe('VoiceSession', () => {
       kind: 'toolRequested',
       callId: 'call-1',
       name: 'get_race_anomalies',
-      arguments: { contentHash: 'hash-1' },
+      arguments: { raceSessionHash: 'hash-1' },
     });
 
     await vi.waitFor(() => {
@@ -317,8 +317,229 @@ describe('VoiceSession', () => {
     expect(toolResponses[0]).toMatchObject({
       callId: 'call-1',
       name: 'get_race_anomalies',
-      response: { status: 'missing', contentHash: 'hash-1' },
+      response: { status: 'missing', raceSessionHash: 'hash-1' },
     });
+  });
+
+  it('returns a typed timeout response and suppresses a late duplicate result', async () => {
+    vi.useFakeTimers();
+    let emit: (event: VoiceUpstreamEvent) => void = () => {};
+    const toolResponses: unknown[] = [];
+    const upstream: VoiceUpstreamSession = {
+      sendAudio: () => {},
+      sendAudioEnd: () => {},
+      sendText: () => {},
+      sendToolResponse: (response) => toolResponses.push(response),
+      close: () => {},
+    };
+    const provider: VoiceUpstreamProvider = {
+      async connect(_subject, _visitId, onEvent) {
+        emit = onEvent;
+        return ok(upstream);
+      },
+    };
+    const session = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: fakeSocket().socket,
+      control: controlSender(),
+      idleTimeoutMs: 60_000,
+      maxConnectionMs: 300_000,
+      toolTimeoutMs: 10,
+      raceAnomaliesTool: {
+        async execute() {
+          return await new Promise<never>(() => {});
+        },
+      },
+    });
+
+    await session.start('visit-1');
+    emit({
+      kind: 'toolRequested',
+      callId: 'timeout-call',
+      name: 'get_race_anomalies',
+      arguments: { raceSessionHash: 'hash-1' },
+    });
+
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(toolResponses).toEqual([{
+      callId: 'timeout-call',
+      name: 'get_race_anomalies',
+      response: {
+        status: 'failed',
+        code: 'TOOL_TIMEOUT',
+        message: 'Race anomaly lookup timed out.',
+      },
+    }]);
+  });
+
+  it('ignores duplicate requests and malformed anomaly arguments', async () => {
+    let emit: (event: VoiceUpstreamEvent) => void = () => {};
+    let executeCount = 0;
+    const toolResponses: unknown[] = [];
+    const upstream: VoiceUpstreamSession = {
+      sendAudio: () => {},
+      sendAudioEnd: () => {},
+      sendText: () => {},
+      sendToolResponse: (response) => toolResponses.push(response),
+      close: () => {},
+    };
+    const provider: VoiceUpstreamProvider = {
+      async connect(_subject, _visitId, onEvent) {
+        emit = onEvent;
+        return ok(upstream);
+      },
+    };
+    const session = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: fakeSocket().socket,
+      control: controlSender(),
+      idleTimeoutMs: 60_000,
+      maxConnectionMs: 300_000,
+      raceAnomaliesTool: {
+        async execute() {
+          executeCount += 1;
+          return ok({
+            status: 'missing',
+            raceSessionHash: 'hash-1',
+            message: 'No race evidence session was found for this race session hash.',
+          });
+        },
+      },
+    });
+
+    await session.start('visit-1');
+    emit({
+      kind: 'toolRequested',
+      callId: 'duplicate-call',
+      name: 'get_race_anomalies',
+      arguments: { raceSessionHash: '' },
+    });
+    await vi.waitFor(() => expect(toolResponses).toHaveLength(1));
+
+    emit({
+      kind: 'toolRequested',
+      callId: 'duplicate-call',
+      name: 'get_race_anomalies',
+      arguments: { raceSessionHash: 'hash-1' },
+    });
+
+    expect(executeCount).toBe(0);
+    expect(toolResponses[0]).toMatchObject({
+      callId: 'duplicate-call',
+      response: { status: 'failed', code: 'INVALID_INPUT' },
+    });
+  });
+
+  it('cancels a pending call and ignores a late repeated request', async () => {
+    let emit: (event: VoiceUpstreamEvent) => void = () => {};
+    let executeCount = 0;
+    const toolResponses: unknown[] = [];
+    const upstream: VoiceUpstreamSession = {
+      sendAudio: () => {},
+      sendAudioEnd: () => {},
+      sendText: () => {},
+      sendToolResponse: (response) => toolResponses.push(response),
+      close: () => {},
+    };
+    const provider: VoiceUpstreamProvider = {
+      async connect(_subject, _visitId, onEvent) {
+        emit = onEvent;
+        return ok(upstream);
+      },
+    };
+    const session = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: fakeSocket().socket,
+      control: controlSender(),
+      idleTimeoutMs: 60_000,
+      maxConnectionMs: 300_000,
+      raceAnomaliesTool: {
+        async execute() {
+          executeCount += 1;
+          return await new Promise<never>(() => {});
+        },
+      },
+    });
+
+    await session.start('visit-1');
+    emit({
+      kind: 'toolRequested',
+      callId: 'cancel-call',
+      name: 'get_race_anomalies',
+      arguments: { raceSessionHash: 'hash-1' },
+    });
+    emit({ kind: 'toolCancelled', callIds: ['cancel-call'] });
+    emit({
+      kind: 'toolRequested',
+      callId: 'cancel-call',
+      name: 'get_race_anomalies',
+      arguments: { raceSessionHash: 'hash-1' },
+    });
+
+    expect(executeCount).toBe(1);
+    expect(toolResponses).toHaveLength(0);
+  });
+
+  it('suppresses a pending tool result after interruption and cancellation', async () => {
+    let emit: (event: VoiceUpstreamEvent) => void = () => {};
+    let resolveLookup: (() => void) | undefined;
+    const toolResponses: unknown[] = [];
+    const upstream: VoiceUpstreamSession = {
+      sendAudio: () => {},
+      sendAudioEnd: () => {},
+      sendText: () => {},
+      sendToolResponse: (response) => toolResponses.push(response),
+      close: () => {},
+    };
+    const provider: VoiceUpstreamProvider = {
+      async connect(_subject, _visitId, onEvent) {
+        emit = onEvent;
+        return ok(upstream);
+      },
+    };
+    const session = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: fakeSocket().socket,
+      control: controlSender(),
+      idleTimeoutMs: 60_000,
+      maxConnectionMs: 300_000,
+      raceAnomaliesTool: {
+        async execute() {
+          await new Promise<void>((resolve) => {
+            resolveLookup = resolve;
+          });
+          return ok({
+            status: 'available',
+            raceSessionHash: 'hash-1',
+            carCode: null,
+            lapFirst: null,
+            lapLast: null,
+            anomalyCount: 0,
+            anomalies: [],
+          });
+        },
+      },
+    });
+
+    await session.start('visit-1');
+    emit({
+      kind: 'toolRequested',
+      callId: 'interrupted-call',
+      name: 'get_race_anomalies',
+      arguments: { raceSessionHash: 'hash-1' },
+    });
+    emit({ kind: 'interrupted' });
+    emit({ kind: 'toolCancelled', callIds: ['interrupted-call'] });
+
+    resolveLookup?.();
+    await Promise.resolve();
+
+    expect(toolResponses).toHaveLength(0);
   });
 
   it('closes the upstream session when disposed', async () => {

@@ -3,12 +3,12 @@ import { raceAnomaliesToolInputSchema } from './race-anomalies-tool.js';
 
 describe('race anomalies tool', () => {
   it('applies bounded defaults and validates strict inputs', () => {
-    expect(raceAnomaliesToolInputSchema.parse({ contentHash: 'content-1' })).toMatchObject({
-      contentHash: 'content-1',
+    expect(raceAnomaliesToolInputSchema.parse({ raceSessionHash: 'hash-1' })).toMatchObject({
+      raceSessionHash: 'hash-1',
       limit: 8,
     });
     expect(raceAnomaliesToolInputSchema.safeParse({
-      contentHash: '',
+      raceSessionHash: '',
       lapNumber: 0,
       limit: 17,
     }).success).toBe(false);
@@ -16,7 +16,7 @@ describe('race anomalies tool', () => {
 
   it('rejects unknown tool arguments', () => {
     expect(raceAnomaliesToolInputSchema.safeParse({
-      contentHash: 'content-1',
+      raceSessionHash: 'hash-1',
       tuningRecommendation: 'stiffer springs',
     }).success).toBe(false);
   });

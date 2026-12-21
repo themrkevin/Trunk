@@ -1,81 +1,13 @@
 import { index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { CornerEvidenceJson } from '#features/race-sessions/evidence/types/corner-evidence-json';
+import type { SessionConditionsJson, SessionStatsJson } from '#features/race-sessions/types/telemetry-json';
 
 /**
- * Evidence payload shapes — schemaVersion 1 mirrors the Swift TelemetryKit
- * contract exactly (CornerEvidence, RecordedSessionInspection). Field names
- * match Swift Codable output; the Go worker must serialize identically.
- * See docs/plan/evidence-system-plan.md "Server Schema".
+ * Race-session persistence tables and enum definitions.
+ * JSON contract types live under race-session feature ownership:
+ * - evidence/types/*
+ * - types/telemetry-json.ts
  */
-
-export type TelemetryRangeJson = {
-  readonly minimum: number | null;
-  readonly maximum: number | null;
-};
-
-export type DerivedTelemetryEventJson = {
-  readonly packetIndex: number;
-  readonly elapsedTime: number;
-  readonly lapElapsedTime: number | null;
-  readonly lapNumber: number;
-  readonly phase: 'loading' | 'preSession' | 'paused' | 'driving';
-  readonly valueG: number;
-  readonly speedMetersPerSecond: number;
-  readonly yawRateRadiansPerSecond: number;
-};
-
-export type SessionConditionsJson = {
-  readonly tireSurfaceTempC: TelemetryRangeJson;
-  readonly suspensionTravel: TelemetryRangeJson;
-  readonly surfaceTypes: readonly string[];
-  readonly waterTempC: TelemetryRangeJson;
-};
-
-export type SessionStatsJson = {
-  readonly speed: TelemetryRangeJson;
-  readonly peakAccelerationEvent: DerivedTelemetryEventJson | null;
-  readonly peakLateralCentripetalEvent: DerivedTelemetryEventJson | null;
-  readonly invalidPacketCount: number;
-  readonly sequenceGapCount: number;
-};
-
-export type CornerEvidenceDomainTagsJson = {
-  readonly rideControl: 'ready' | 'caution' | 'unavailable';
-  readonly platformContact: 'ready' | 'caution' | 'unavailable';
-  readonly gripUtilization: 'ready' | 'caution' | 'unavailable';
-  readonly suspensionBehavior: 'ready' | 'caution' | 'unavailable';
-  readonly aeroInfluence: 'ready' | 'caution' | 'unavailable';
-};
-
-export type CornerEvidenceJson = {
-  readonly cornerIndex: number;
-  readonly lapNumber: number;
-  readonly anchorLapTimeSeconds: number | null;
-  readonly anchorSessionTimeSeconds: number;
-  readonly entryLapTimeSeconds: number | null;
-  readonly entrySessionTimeSeconds: number;
-  readonly minimumSpeedLapTimeSeconds: number | null;
-  readonly minimumSpeedSessionTimeSeconds: number;
-  readonly exitLapTimeSeconds: number | null;
-  readonly exitSessionTimeSeconds: number;
-  readonly throttlePickupLapTimeSeconds: number | null;
-  readonly throttlePickupSessionTimeSeconds: number | null;
-  readonly entrySpeedMetersPerSecond: number;
-  readonly minimumSpeedMetersPerSecond: number;
-  readonly exitSpeedMetersPerSecond: number;
-  readonly speedRecoveryMetersPerSecond: number;
-  readonly peakLateralCentripetalG: number;
-  readonly entryGear: number;
-  readonly minimumSpeedGear: number;
-  readonly exitGear: number;
-  readonly entryBrake: number;
-  readonly exitThrottle: number;
-  readonly throttlePickupDelaySeconds: number | null;
-  readonly exitAccelerationEstimateMetersPerSecondSquared: number;
-  readonly isPossibleCorner: boolean;
-  readonly evidenceConfidence: number;
-  readonly domainTags: CornerEvidenceDomainTagsJson;
-  readonly dataWarnings: readonly string[];
-};
 
 export const raceSessionStatusEnum = pgEnum('race_session_status', ['processing', 'completed', 'failed']);
 export const extractionJobStatusEnum = pgEnum('extraction_job_status', ['pending', 'processing', 'completed', 'failed']);

@@ -14,12 +14,17 @@ const results = {
   unexpectedToolShape: false,
   audioChunksReceived: 0,
   toolResultTurnCompleted: false,
+  cancellationIdsReceived: 0,
+  cancellationMatchedPendingTool: false,
+  syntheticActivitySent: false,
 };
 
 let session;
 let finished = false;
 let deadline;
+let stage = 'initial';
 const completedIds = new Set();
+const pendingIds = new Set();
 
 const finish = (outcome) => {
   if (finished) return;
@@ -37,8 +42,28 @@ process.on('unhandledRejection', () => finish('sanitized_runtime_failure'));
 process.on('SIGINT', () => finish('cancelled'));
 process.on('SIGTERM', () => finish('cancelled'));
 
+const sendSyntheticActivity = (text) => {
+  results.syntheticActivitySent = true;
+  session.sendRealtimeInput({ activityStart: {} });
+  session.sendRealtimeInput({ text });
+  session.sendRealtimeInput({ activityEnd: {} });
+};
+
 const handleMessage = (message) => {
   if (finished) return;
+
+  const cancelledIds = message.toolCallCancellation?.ids ?? [];
+  results.cancellationIdsReceived += cancelledIds.length;
+  for (const identifier of cancelledIds) {
+    if (pendingIds.delete(identifier)) {
+      results.cancellationMatchedPendingTool = true;
+    }
+  }
+
+  if (results.cancellationMatchedPendingTool) {
+    finish('observations_complete');
+    return;
+  }
 
   if (message.serverContent?.turnComplete === true && results.toolResultsSent > 0) {
     results.toolResultTurnCompleted = true;
@@ -55,35 +80,19 @@ const handleMessage = (message) => {
     if (completedIds.has(call.id)) continue;
 
     results.toolCallsReceived += 1;
-    completedIds.add(call.id);
-    responses.push({
-      id: call.id,
-      name: call.name,
-      response: {
-        status: 'available',
-        contentHash: 'synthetic-content-1',
-        carCode: null,
-        lapFirst: 4,
-        lapLast: 4,
-        anomalyCount: 2,
-        anomalies: [
-          {
-            kind: 'domain-caution',
-            lapNumber: 4,
-            cornerIndex: 2,
-            evidenceConfidence: 0.87,
-            domain: 'gripUtilization',
-          },
-          {
-            kind: 'data-warning',
-            lapNumber: 4,
-            cornerIndex: 2,
-            evidenceConfidence: 0.87,
-            warning: 'insufficient_speed_range',
-          },
-        ],
-      },
-    });
+    if (stage === 'pending_requested') {
+      pendingIds.add(call.id);
+    } else {
+      completedIds.add(call.id);
+      responses.push({
+        id: call.id,
+        name: call.name,
+        response: {
+          status: 'available',
+          raceSessionHash: 'synthetic-session-1',
+        },
+      });
+    }
   }
 
   if (responses.length > 0) {
@@ -97,6 +106,16 @@ const handleMessage = (message) => {
     if (part.inlineData?.mimeType?.startsWith('audio/')) {
       results.audioChunksReceived += 1;
     }
+  }
+
+  if (stage === 'initial' && results.toolResultTurnCompleted && results.audioChunksReceived > 0) {
+    stage = 'pending_requested';
+    sendSyntheticActivity('Cancel that lookup before it returns. Call get_race_anomalies once for synthetic-pending-session on lap 4.');
+  }
+
+  if (pendingIds.size > 0 && stage === 'pending_requested') {
+    stage = 'pending_interrupted';
+    sendSyntheticActivity('Cancel that lookup. Do not call tools again.');
   }
 
   if (results.toolResultTurnCompleted && results.audioChunksReceived > 0) {
@@ -125,12 +144,12 @@ try {
         parameters: {
           type: Type.OBJECT,
           properties: {
-            contentHash: { type: Type.STRING, description: 'Synthetic race recording content hash.' },
+            raceSessionHash: { type: Type.STRING, description: 'Synthetic race session hash.' },
             lapNumber: { type: Type.INTEGER, description: 'Optional lap number filter.' },
             cornerIndex: { type: Type.INTEGER, description: 'Optional corner index filter.' },
             limit: { type: Type.INTEGER, description: 'Maximum anomalies to return, from 1 to 16.' },
           },
-          required: ['contentHash'],
+          required: ['raceSessionHash'],
         },
       }] }],
     },
@@ -144,7 +163,7 @@ try {
   results.setupAcknowledged = true;
   session.sendClientContent({
     turns: [{ role: 'user', parts: [{ text:
-      'Use get_race_anomalies for synthetic-content-1 on lap 4. After the result, say test complete briefly.' }] }],
+      'Use get_race_anomalies for synthetic-session-1 on lap 4. After the result, say test complete briefly.' }] }],
     turnComplete: true,
   });
 } catch {

@@ -1,7 +1,7 @@
 import type { AuthenticatedSubject } from '#core/auth';
 import type { Result } from '#core/types/result';
-import type { CornerEvidenceJson } from '#core/db/schema';
 import type { RaceSessionService } from '../service.js';
+import type { CornerEvidenceJson } from '../evidence/types/corner-evidence-json.js';
 
 export type RaceAnomalyDomain =
   | 'rideControl'
@@ -11,13 +11,23 @@ export type RaceAnomalyDomain =
   | 'aeroInfluence';
 
 export type RaceAnomalyInput = {
-  readonly contentHash: string;
+  readonly raceSessionHash: string;
   readonly lapNumber?: number;
   readonly cornerIndex?: number;
   readonly limit: number;
 };
 
 export type RaceAnomaly =
+  | {
+    readonly kind: 'potential-anomaly';
+    readonly lapNumber: number;
+    readonly cornerIndex: number;
+    readonly evidenceConfidence: number;
+    readonly anomalyClass: RaceAnomalyDomain;
+    readonly confirmationStatus: 'candidate' | 'corroborated' | 'rejected' | 'notConfirmed';
+    readonly supportingVariables: readonly string[];
+    readonly reasonCodes: readonly string[];
+  }
   | {
     readonly kind: 'domain-caution';
     readonly lapNumber: number;
@@ -36,7 +46,7 @@ export type RaceAnomaly =
 export type RaceAnomalyQueryResult =
   | {
     readonly status: 'available';
-    readonly contentHash: string;
+    readonly raceSessionHash: string;
     readonly carCode: number | null;
     readonly lapFirst: number | null;
     readonly lapLast: number | null;
@@ -45,7 +55,7 @@ export type RaceAnomalyQueryResult =
   }
   | {
     readonly status: 'processing' | 'failed' | 'missing';
-    readonly contentHash: string;
+    readonly raceSessionHash: string;
     readonly message: string;
   };
 
@@ -72,15 +82,30 @@ const domainNames: readonly RaceAnomalyDomain[] = [
 const anomaliesForCorner = (corner: CornerEvidenceJson): readonly RaceAnomaly[] => {
   const anomalies: RaceAnomaly[] = [];
 
-  for (const domain of domainNames) {
-    if (corner.domainTags[domain] === 'caution') {
-      anomalies.push({
-        kind: 'domain-caution',
-        lapNumber: corner.lapNumber,
-        cornerIndex: corner.cornerIndex,
-        evidenceConfidence: corner.evidenceConfidence,
-        domain,
-      });
+  for (const potential of corner.potentialAnomalies ?? []) {
+    anomalies.push({
+      kind: 'potential-anomaly',
+      lapNumber: corner.lapNumber,
+      cornerIndex: corner.cornerIndex,
+      evidenceConfidence: potential.confidence,
+      anomalyClass: potential.anomalyClass,
+      confirmationStatus: potential.confirmationStatus,
+      supportingVariables: potential.supportingVariables,
+      reasonCodes: potential.reasonCodes,
+    });
+  }
+
+  if ((corner.potentialAnomalies?.length ?? 0) === 0) {
+    for (const domain of domainNames) {
+      if (corner.domainTags[domain] === 'caution') {
+        anomalies.push({
+          kind: 'domain-caution',
+          lapNumber: corner.lapNumber,
+          cornerIndex: corner.cornerIndex,
+          evidenceConfidence: corner.evidenceConfidence,
+          domain,
+        });
+      }
     }
   }
 
@@ -101,7 +126,7 @@ export const createRaceAnomalyQuery = (
   raceSessionService: RaceSessionService,
 ): RaceAnomalyQuery => ({
   async execute(subject, input): Promise<Result<RaceAnomalyQueryResult, RaceAnomalyQueryError>> {
-    const sessionResult = await raceSessionService.getSession(subject, input.contentHash);
+    const sessionResult = await raceSessionService.getSession(subject, input.raceSessionHash);
     if (!sessionResult.ok) {
       return {
         ok: false,
@@ -120,8 +145,8 @@ export const createRaceAnomalyQuery = (
         ok: true,
         data: {
           status: 'missing',
-          contentHash: input.contentHash,
-          message: 'No race evidence session was found for this content hash.',
+          raceSessionHash: input.raceSessionHash,
+          message: 'No race evidence session was found for this race session hash.',
         },
       };
     }
@@ -131,7 +156,7 @@ export const createRaceAnomalyQuery = (
         ok: true,
         data: {
           status: 'processing',
-          contentHash: input.contentHash,
+          raceSessionHash: input.raceSessionHash,
           message: 'Race evidence extraction is still processing.',
         },
       };
@@ -142,7 +167,7 @@ export const createRaceAnomalyQuery = (
         ok: true,
         data: {
           status: 'failed',
-          contentHash: input.contentHash,
+          raceSessionHash: input.raceSessionHash,
           message: session.error ?? 'Race evidence extraction failed.',
         },
       };
@@ -162,7 +187,7 @@ export const createRaceAnomalyQuery = (
       ok: true,
       data: {
         status: 'available',
-        contentHash: input.contentHash,
+        raceSessionHash: input.raceSessionHash,
         carCode: session.carCode,
         lapFirst: session.lapFirst,
         lapLast: session.lapLast,

@@ -1,9 +1,6 @@
 import type { Result } from '#core/types/result';
-import type {
-  CornerEvidenceJson,
-  SessionConditionsJson,
-  SessionStatsJson,
-} from '#core/db/schema';
+import type { CornerEvidenceJson } from '../evidence/types/corner-evidence-json.js';
+import type { SessionConditionsJson, SessionStatsJson } from './telemetry-json.js';
 
 /** Stored race session as read back from persistence. */
 export type RaceSessionRecord = {
