@@ -40,6 +40,14 @@ func TestCornerAnalysisAndEvidenceMatchTelemetryKitFixture(t *testing.T) {
 	if item.DomainTags.GripUtilization != "ready" || item.DomainTags.RideControl != "caution" || item.DomainTags.AeroInfluence != "unavailable" {
 		t.Fatalf("unexpected domain tags: %+v", item.DomainTags)
 	}
+	if len(item.PotentialAnomalies) != 3 {
+		t.Fatalf("potential anomaly count = %d, want 3: %+v", len(item.PotentialAnomalies), item.PotentialAnomalies)
+	}
+	for _, potential := range item.PotentialAnomalies {
+		if potential.ConfirmationStatus != "candidate" {
+			t.Fatalf("unexpected confirmation status: %+v", potential)
+		}
+	}
 	if !containsWarning(item.DataWarnings, "anchorLapTimeUnavailable") || !containsWarning(item.DataWarnings, "domainSignalsUnavailable:aeroHighSpeedContext") {
 		t.Fatalf("unexpected evidence warnings: %v", item.DataWarnings)
 	}
