@@ -7,7 +7,7 @@ describe('RaceEngineer Live system instruction', () => {
   });
 
   it('requires evidence to be scoped and avoids fabricated certainty', () => {
-    expect(raceEngineerLiveSystemInstruction).toContain('Use available evidence tools only when the app has resolved the selected race to a raceSessionHash');
+    expect(raceEngineerLiveSystemInstruction).toContain('Use available evidence tools only when the app has resolved the selected race to a raceSessionId');
     expect(raceEngineerLiveSystemInstruction).toContain('Do not invent evidence, car identity, setup values, test results, or prior tuning memory');
     expect(raceEngineerLiveSystemInstruction).toContain('Never present a potential anomaly, domain caution, or data warning as proof of root cause or certainty');
   });

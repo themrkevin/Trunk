@@ -10,7 +10,7 @@ import type {
 export const raceAnomaliesToolName = 'get_race_anomalies' as const;
 
 export const raceAnomaliesToolInputSchema = z.object({
-  raceSessionHash: z.string().trim().min(1).max(128),
+  raceSessionId: z.string().trim().min(1).max(128),
   lapNumber: z.number().int().min(1).optional(),
   cornerIndex: z.number().int().min(0).optional(),
   limit: z.number().int().min(1).max(16).default(8),

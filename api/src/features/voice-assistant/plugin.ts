@@ -94,7 +94,10 @@ export const voiceAssistantPlugin: FastifyPluginAsync<VoiceAssistantPluginOption
       if (controlMessage.data.type === voiceProtocol.client.close) {
         session.closeSession(1000, voiceProtocol.closeReasons.normal);
       } else if (controlMessage.data.type === voiceProtocol.client.sessionStart) {
-        void session.start(controlMessage.data.payload.visitId);
+        void session.start(
+          controlMessage.data.payload.visitId,
+          controlMessage.data.payload.raceSessionId,
+        );
       } else if (controlMessage.data.type === voiceProtocol.client.textInput) {
         session.sendText(controlMessage.data.payload.text);
       } else if (controlMessage.data.type === voiceProtocol.client.audioEnd) {

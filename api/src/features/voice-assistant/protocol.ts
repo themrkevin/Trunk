@@ -43,7 +43,8 @@ const sessionStartSchema = z.object({
   type: z.literal(voiceProtocol.client.sessionStart),
   payload: z.object({
     visitId: z.string().trim().min(1).max(128),
-  }),
+    raceSessionId: z.string().trim().min(1).max(128).optional(),
+  }).strict(),
 });
 
 const textInputSchema = z.object({

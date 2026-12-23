@@ -9,6 +9,7 @@ import {
 } from './result-consumer.js';
 
 const payload: CompleteExtractionInput = {
+  extractionVersion: 1,
   fileSizeBytes: 240,
   frameCount: 6,
   sampleRateHz: 60,

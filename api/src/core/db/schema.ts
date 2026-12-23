@@ -41,6 +41,7 @@ export const raceSessions = pgTable(
     evidence: jsonb('evidence').$type<readonly CornerEvidenceJson[]>(),
 
     schemaVersion: integer('schema_version').notNull().default(1),
+    extractionVersion: integer('extraction_version'),
     error: text('error'),
 
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

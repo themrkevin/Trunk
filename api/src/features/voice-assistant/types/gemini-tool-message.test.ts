@@ -6,7 +6,7 @@ describe('Gemini Live tool callback schema', () => {
     const result = geminiToolCallMessageSchema.safeParse({
       toolCall: {
         functionCalls: [
-          { id: 'call-1', name: 'get_race_anomalies', args: { raceSessionHash: 'hash-1', limit: 8 } },
+          { id: 'call-1', name: 'get_race_anomalies', args: { raceSessionId: 'session-1', limit: 8 } },
           { id: 'call-2', name: 'get_race_anomalies', args: { cornerIndex: 2 } },
         ],
       },

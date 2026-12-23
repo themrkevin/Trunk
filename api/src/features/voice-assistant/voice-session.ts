@@ -24,6 +24,7 @@ export class VoiceSession {
   private closed = false;
   private interrupted = false;
   private visitId: string | null = null;
+  private raceSessionId: string | null = null;
   private diagnostics: VoiceDiagnostics | null = null;
 
   private readonly timers: VoiceSessionTimers;
@@ -38,11 +39,12 @@ export class VoiceSession {
       getUpstream: () => this.upstream,
       isClosed: () => this.closed,
       getVisitId: () => this.visitId ?? 'unknown',
+      getRaceSessionId: () => this.raceSessionId,
       getDiagnostics: () => this.diagnostics,
     });
   }
 
-  async start(visitId: string): Promise<void> {
+  async start(visitId: string, raceSessionId?: string): Promise<void> {
     if (this.upstream !== null) {
       const { control } = this.options;
       control.sendControl(voiceProtocol.server.error, {
@@ -54,6 +56,7 @@ export class VoiceSession {
 
     const { provider, subject, socket, control, diagnosticsLogger } = this.options;
     this.visitId = visitId;
+    this.raceSessionId = raceSessionId ?? null;
     if (diagnosticsLogger) {
       this.diagnostics = createVoiceDiagnostics(diagnosticsLogger, visitId);
     }

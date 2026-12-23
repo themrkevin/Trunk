@@ -35,6 +35,11 @@ export const createInMemoryRaceSessionStore = (): RaceSessionStore & {
     sessions,
     jobs,
 
+    findById: async (userId, raceSessionId) => {
+      const session = sessions.get(raceSessionId);
+      return ok(session?.userId === userId ? session : null);
+    },
+
     findByContentHash,
 
     async createProcessingSession(input: CreateRaceSessionInput) {
@@ -57,6 +62,7 @@ export const createInMemoryRaceSessionStore = (): RaceSessionStore & {
         stats: null,
         evidence: null,
         schemaVersion: 1,
+        extractionVersion: null,
         error: null,
         createdAt: now,
         updatedAt: now,
@@ -67,6 +73,33 @@ export const createInMemoryRaceSessionStore = (): RaceSessionStore & {
     },
 
     async createJob(raceSessionId, userId, contentHash) {
+      const now = new Date();
+      const job: ExtractionJobRecord = {
+        id: randomUUID(),
+        raceSessionId,
+        userId,
+        contentHash,
+        status: 'pending',
+        streamEntryId: null,
+        attempts: 0,
+        error: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      jobs.set(job.id, job);
+      return ok(job);
+    },
+
+    async startReprocessing(raceSessionId, userId, contentHash) {
+      const session = sessions.get(raceSessionId);
+      if (session !== undefined) {
+        sessions.set(raceSessionId, {
+          ...session,
+          status: 'processing',
+          error: null,
+          updatedAt: new Date(),
+        });
+      }
       const now = new Date();
       const job: ExtractionJobRecord = {
         id: randomUUID(),
@@ -131,6 +164,7 @@ export const createInMemoryRaceSessionStore = (): RaceSessionStore & {
         sessions.set(job.raceSessionId, {
           ...session,
           status: 'completed',
+          extractionVersion: payload.extractionVersion,
           fileSizeBytes: payload.fileSizeBytes,
           frameCount: payload.frameCount,
           sampleRateHz: payload.sampleRateHz,
