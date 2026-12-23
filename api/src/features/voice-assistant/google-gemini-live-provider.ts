@@ -20,8 +20,8 @@ General guidance:
 - Treat the user as the final decision-maker. Never apply or save settings.
 
 Evidence behavior:
-- Use available evidence tools only when the app has resolved the selected race to a raceSessionHash.
-- If no raceSessionHash is available, state that no race evidence is selected and continue with general guidance where possible.
+- Use available evidence tools only when the app has resolved the selected race to a raceSessionId.
+- If no raceSessionId is available, state that no race evidence is selected and continue with general guidance where possible.
 - Report missing, processing, failed, or unavailable evidence plainly. Do not invent evidence, car identity, setup values, test results, or prior tuning memory.
 - Never present a potential anomaly, domain caution, or data warning as proof of root cause or certainty. Treat it as a candidate signal requiring corroboration.
 - Keep evidence observations bounded to the returned lap/corner scope.
@@ -71,12 +71,12 @@ export const createGoogleGeminiLiveProvider = (
               parameters: {
                 type: Type.OBJECT,
                 properties: {
-                  raceSessionHash: { type: Type.STRING, description: 'The SHA-256 hash identifying the selected race session.' },
+                  raceSessionId: { type: Type.STRING, description: 'Stable identifier for the selected race session.' },
                   lapNumber: { type: Type.INTEGER, description: 'Optional lap number filter.' },
                   cornerIndex: { type: Type.INTEGER, description: 'Optional corner index filter.' },
                   limit: { type: Type.INTEGER, description: 'Maximum race anomalies to return, from 1 to 16.' },
                 },
-                required: ['raceSessionHash'],
+                required: ['raceSessionId'],
               },
             }] }],
             inputAudioTranscription: {},

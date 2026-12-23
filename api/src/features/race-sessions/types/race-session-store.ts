@@ -21,6 +21,7 @@ export type RaceSessionRecord = {
   readonly stats: SessionStatsJson | null;
   readonly evidence: readonly CornerEvidenceJson[] | null;
   readonly schemaVersion: number;
+  readonly extractionVersion: number | null;
   readonly error: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -48,6 +49,7 @@ export type CreateRaceSessionInput = {
 };
 
 export type CompleteExtractionInput = {
+  readonly extractionVersion: number;
   readonly fileSizeBytes: number;
   readonly frameCount: number;
   readonly sampleRateHz: number;
@@ -67,6 +69,11 @@ export type RaceSessionStoreError = {
 };
 
 export type RaceSessionStore = {
+  readonly findById: (
+    userId: string,
+    raceSessionId: string,
+  ) => Promise<Result<RaceSessionRecord | null, RaceSessionStoreError>>;
+
   readonly findByContentHash: (
     userId: string,
     contentHash: string,
@@ -77,6 +84,12 @@ export type RaceSessionStore = {
   ) => Promise<Result<RaceSessionRecord, RaceSessionStoreError>>;
 
   readonly createJob: (
+    raceSessionId: string,
+    userId: string,
+    contentHash: string,
+  ) => Promise<Result<ExtractionJobRecord, RaceSessionStoreError>>;
+
+  readonly startReprocessing: (
     raceSessionId: string,
     userId: string,
     contentHash: string,

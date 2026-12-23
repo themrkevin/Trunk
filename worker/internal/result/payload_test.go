@@ -118,6 +118,7 @@ func TestRedisStreamPublisherFields(t *testing.T) {
 	client := &fakeXAdder{}
 	publisher := NewRedisStreamPublisher(client)
 	payload := CompleteExtractionPayload{
+		ExtractionVersion: ExtractionVersion,
 		FileSizeBytes: 16,
 		Phases:        []extract.SessionPhase{},
 		Evidence:      []extract.CornerEvidence{},

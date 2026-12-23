@@ -76,6 +76,7 @@ const cornerEvidenceSchema = z.object({
 }).strict();
 
 export const completeExtractionPayloadSchema = z.object({
+  extractionVersion: z.number().int().positive(),
   fileSizeBytes: z.number().int().nonnegative(),
   frameCount: z.number().int().nonnegative(),
   sampleRateHz: z.number().int().nonnegative(),

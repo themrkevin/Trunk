@@ -21,6 +21,7 @@ export type VoiceToolCoordinatorOptions = {
   readonly getUpstream: () => VoiceUpstreamSession | null;
   readonly isClosed: () => boolean;
   readonly getVisitId: () => string;
+  readonly getRaceSessionId: () => string | null;
   readonly getDiagnostics: () => VoiceDiagnostics | null;
 };
 
@@ -115,7 +116,11 @@ export const createVoiceToolCoordinator = (
         throw new Error(failureCode);
       }
 
-      const parsed = raceAnomaliesToolInputSchema.safeParse(args);
+      const raceSessionId = options.getRaceSessionId();
+      const effectiveArgs = args.raceSessionId === undefined && raceSessionId !== null
+        ? { ...args, raceSessionId }
+        : args;
+      const parsed = raceAnomaliesToolInputSchema.safeParse(effectiveArgs);
       if (!parsed.success) {
         failureCode = 'INVALID_INPUT';
         throw new Error(failureCode);

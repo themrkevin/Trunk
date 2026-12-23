@@ -89,7 +89,7 @@ const handleMessage = (message) => {
         name: call.name,
         response: {
           status: 'available',
-          raceSessionHash: 'synthetic-session-1',
+          raceSessionId: 'synthetic-session-1',
         },
       });
     }
@@ -144,12 +144,12 @@ try {
         parameters: {
           type: Type.OBJECT,
           properties: {
-            raceSessionHash: { type: Type.STRING, description: 'Synthetic race session hash.' },
+            raceSessionId: { type: Type.STRING, description: 'Synthetic race session ID.' },
             lapNumber: { type: Type.INTEGER, description: 'Optional lap number filter.' },
             cornerIndex: { type: Type.INTEGER, description: 'Optional corner index filter.' },
             limit: { type: Type.INTEGER, description: 'Maximum anomalies to return, from 1 to 16.' },
           },
-          required: ['raceSessionHash'],
+          required: ['raceSessionId'],
         },
       }] }],
     },

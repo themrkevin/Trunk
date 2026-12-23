@@ -59,13 +59,59 @@ describe('race session service', () => {
       blobKey,
     });
     if (!created.ok) throw new Error('failed to seed session');
-    const completed = { ...created.data, status: 'completed' as const };
+    const completed = { ...created.data, status: 'completed' as const, extractionVersion: 1 };
     sessionStore.sessions.set(completed.id, completed);
 
     const result = await service.resolve(user, blobKey);
 
     expect(result).toEqual({ ok: true, data: { kind: 'completed', session: completed } });
     expect(queue.messages).toEqual([]);
+  });
+
+  it('lazily reprocesses an outdated completed session', async () => {
+    const { service, queue, sessionStore } = makeService();
+    const created = await sessionStore.createProcessingSession({
+      userId: user.id,
+      contentHash,
+      blobKey,
+    });
+    if (!created.ok) throw new Error('failed to seed session');
+    sessionStore.sessions.set(created.data.id, {
+      ...created.data,
+      status: 'completed',
+      extractionVersion: 0,
+      evidence: [],
+    });
+
+    const result = await service.resolve(user, blobKey);
+
+    expect(result).toMatchObject({ ok: true, data: { kind: 'accepted' } });
+    expect(queue.messages).toHaveLength(1);
+    expect(sessionStore.sessions.get(created.data.id)).toMatchObject({
+      status: 'processing',
+      extractionVersion: 0,
+      evidence: [],
+    });
+  });
+
+  it('lazily reprocesses an unversioned completed session', async () => {
+    const { service, queue, sessionStore } = makeService();
+    const created = await sessionStore.createProcessingSession({
+      userId: user.id,
+      contentHash,
+      blobKey,
+    });
+    if (!created.ok) throw new Error('failed to seed session');
+    sessionStore.sessions.set(created.data.id, {
+      ...created.data,
+      status: 'completed',
+      extractionVersion: null,
+    });
+
+    const result = await service.resolve(user, blobKey);
+
+    expect(result).toMatchObject({ ok: true, data: { kind: 'accepted' } });
+    expect(queue.messages).toHaveLength(1);
   });
 
   it('returns the active job instead of enqueueing duplicate work', async () => {

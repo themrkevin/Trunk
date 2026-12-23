@@ -296,8 +296,8 @@ describe('VoiceSession', () => {
         async execute() {
           return ok({
             status: 'missing',
-            raceSessionHash: 'hash-1',
-            message: 'No race evidence session was found for this race session hash.',
+            raceSessionId: 'session-1',
+            message: 'No race evidence session was found for this race session ID.',
           });
         },
       },
@@ -308,7 +308,7 @@ describe('VoiceSession', () => {
       kind: 'toolRequested',
       callId: 'call-1',
       name: 'get_race_anomalies',
-      arguments: { raceSessionHash: 'hash-1' },
+      arguments: { raceSessionId: 'session-1' },
     });
 
     await vi.waitFor(() => {
@@ -317,7 +317,7 @@ describe('VoiceSession', () => {
     expect(toolResponses[0]).toMatchObject({
       callId: 'call-1',
       name: 'get_race_anomalies',
-      response: { status: 'missing', raceSessionHash: 'hash-1' },
+      response: { status: 'missing', raceSessionId: 'session-1' },
     });
   });
 
@@ -358,7 +358,7 @@ describe('VoiceSession', () => {
       kind: 'toolRequested',
       callId: 'timeout-call',
       name: 'get_race_anomalies',
-      arguments: { raceSessionHash: 'hash-1' },
+      arguments: { raceSessionId: 'session-1' },
     });
 
     await vi.advanceTimersByTimeAsync(10);
@@ -403,8 +403,8 @@ describe('VoiceSession', () => {
           executeCount += 1;
           return ok({
             status: 'missing',
-            raceSessionHash: 'hash-1',
-            message: 'No race evidence session was found for this race session hash.',
+            raceSessionId: 'session-1',
+            message: 'No race evidence session was found for this race session ID.',
           });
         },
       },
@@ -415,7 +415,7 @@ describe('VoiceSession', () => {
       kind: 'toolRequested',
       callId: 'duplicate-call',
       name: 'get_race_anomalies',
-      arguments: { raceSessionHash: '' },
+      arguments: { raceSessionId: '' },
     });
     await vi.waitFor(() => expect(toolResponses).toHaveLength(1));
 
@@ -423,7 +423,7 @@ describe('VoiceSession', () => {
       kind: 'toolRequested',
       callId: 'duplicate-call',
       name: 'get_race_anomalies',
-      arguments: { raceSessionHash: 'hash-1' },
+      arguments: { raceSessionId: 'session-1' },
     });
 
     expect(executeCount).toBe(0);
@@ -470,14 +470,14 @@ describe('VoiceSession', () => {
       kind: 'toolRequested',
       callId: 'cancel-call',
       name: 'get_race_anomalies',
-      arguments: { raceSessionHash: 'hash-1' },
+      arguments: { raceSessionId: 'session-1' },
     });
     emit({ kind: 'toolCancelled', callIds: ['cancel-call'] });
     emit({
       kind: 'toolRequested',
       callId: 'cancel-call',
       name: 'get_race_anomalies',
-      arguments: { raceSessionHash: 'hash-1' },
+      arguments: { raceSessionId: 'session-1' },
     });
 
     expect(executeCount).toBe(1);
@@ -515,7 +515,7 @@ describe('VoiceSession', () => {
           });
           return ok({
             status: 'available',
-            raceSessionHash: 'hash-1',
+            raceSessionId: 'hash-1',
             carCode: null,
             lapFirst: null,
             lapLast: null,
@@ -531,7 +531,7 @@ describe('VoiceSession', () => {
       kind: 'toolRequested',
       callId: 'interrupted-call',
       name: 'get_race_anomalies',
-      arguments: { raceSessionHash: 'hash-1' },
+      arguments: { raceSessionId: 'session-1' },
     });
     emit({ kind: 'interrupted' });
     emit({ kind: 'toolCancelled', callIds: ['interrupted-call'] });
@@ -540,6 +540,54 @@ describe('VoiceSession', () => {
     await Promise.resolve();
 
     expect(toolResponses).toHaveLength(0);
+  });
+
+  it('uses session raceSessionId context when a tool argument omits it', async () => {
+    let emit: (event: VoiceUpstreamEvent) => void = () => {};
+    let receivedId: unknown;
+    const toolResponses: unknown[] = [];
+    const upstream: VoiceUpstreamSession = {
+      sendAudio: () => {},
+      sendAudioEnd: () => {},
+      sendText: () => {},
+      sendToolResponse: (response) => toolResponses.push(response),
+      close: () => {},
+    };
+    const provider: VoiceUpstreamProvider = {
+      async connect(_subject, _visitId, onEvent) {
+        emit = onEvent;
+        return ok(upstream);
+      },
+    };
+    const session = new VoiceSession({
+      provider,
+      subject: { id: 'user-1' },
+      socket: fakeSocket().socket,
+      control: controlSender(),
+      idleTimeoutMs: 60_000,
+      maxConnectionMs: 300_000,
+      raceAnomaliesTool: {
+        async execute(_subject, input) {
+          receivedId = input.raceSessionId;
+          return ok({
+            status: 'missing',
+            raceSessionId: input.raceSessionId,
+            message: 'No race evidence session was found for this race session ID.',
+          });
+        },
+      },
+    });
+
+    await session.start('visit-1', 'session-from-context');
+    emit({
+      kind: 'toolRequested',
+      callId: 'context-call',
+      name: 'get_race_anomalies',
+      arguments: {},
+    });
+
+    await vi.waitFor(() => expect(toolResponses).toHaveLength(1));
+    expect(receivedId).toBe('session-from-context');
   });
 
   it('closes the upstream session when disposed', async () => {

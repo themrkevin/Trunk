@@ -1,6 +1,43 @@
 package extract
 
-import "testing"
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+)
+
+func TestPotentialAnomalyJSONMatchesExtractionContract(t *testing.T) {
+	for _, warnings := range [][]string{nil, {"anchorLapTimeUnavailable"}} {
+		candidates := potentialAnomaliesFromDomainTags(
+			CornerEvidenceDomainTags{RideControl: "caution"}, 0.8, warnings,
+		)
+		encoded, err := json.Marshal(candidates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded []map[string]any
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if len(decoded) != 1 {
+			t.Fatalf("got %d candidates, want 1", len(decoded))
+		}
+		candidate := decoded[0]
+		if _, exists := candidate["class"]; exists {
+			t.Fatal("unexpected legacy class field")
+		}
+		if candidate["anomalyClass"] != "rideControl" || candidate["confirmationStatus"] != "candidate" {
+			t.Fatalf("unexpected candidate: %v", candidate)
+		}
+		reasonCodes, ok := candidate["reasonCodes"].([]any)
+		if !ok || len(reasonCodes) != len(warnings) {
+			t.Fatalf("reasonCodes = %v, want array with %d entries", candidate["reasonCodes"], len(warnings))
+		}
+		if len(warnings) > 0 && !reflect.DeepEqual(reasonCodes, []any{warnings[0]}) {
+			t.Fatalf("reasonCodes = %v, want %v", reasonCodes, warnings)
+		}
+	}
+}
 
 func TestCornerAnalysisAndEvidenceMatchTelemetryKitFixture(t *testing.T) {
 	packets := cornerTestPackets(t)

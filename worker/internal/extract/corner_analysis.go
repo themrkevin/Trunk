@@ -338,11 +338,10 @@ func potentialAnomaliesFromDomainTags(
 			return
 		}
 		candidates = append(candidates, PotentialAnomaly{
-			Class:               class,
 			ConfirmationStatus:  "candidate",
 			Confidence:          confidence,
 			SupportingVariables: supportingVariables,
-			ReasonCodes:         append([]string(nil), warnings...),
+			ReasonCodes:         append([]string{}, warnings...),
 			AnomalyClass:        class,
 		})
 	}
@@ -421,7 +420,6 @@ func maxFloat32(left, right float32) float32 {
 }
 
 type PotentialAnomaly struct {
-	Class               string   `json:"class"`
 	ConfirmationStatus  string   `json:"confirmationStatus"`
 	Confidence          float32  `json:"confidence"`
 	SupportingVariables []string `json:"supportingVariables"`

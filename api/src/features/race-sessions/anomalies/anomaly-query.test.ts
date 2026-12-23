@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { AuthenticatedSubject } from '#core/auth';
+import type { CornerEvidenceJson } from '../evidence/types/corner-evidence-json.js';
 import type { RaceSessionService } from '../service.js';
 import type { RaceSessionRecord } from '../types/race-session-store.js';
 import { createRaceAnomalyQuery } from './anomaly-query.js';
-import type { CornerEvidenceJson } from '../evidence/types/corner-evidence-json.js';
 
 const subject: AuthenticatedSubject = { id: 'user-1' };
 
@@ -72,6 +72,7 @@ const completedSession = (
   stats: null,
   evidence,
   schemaVersion: 1,
+  extractionVersion: evidence.length > 0 ? 1 : null,
   error: null,
   createdAt: new Date('2026-12-18T00:00:00Z'),
   updatedAt: new Date('2026-12-18T00:00:00Z'),
@@ -89,7 +90,7 @@ describe('race anomaly query', () => {
   it('returns domain cautions and data warnings for matching corners', async () => {
     const query = createRaceAnomalyQuery(fakeService(completedSession()));
     const result = await query.execute(subject, {
-      raceSessionHash: 'content-1',
+      raceSessionId: 'session-1',
       lapNumber: 4,
       cornerIndex: 2,
       limit: 8,
@@ -99,7 +100,7 @@ describe('race anomaly query', () => {
       ok: true,
       data: {
         status: 'available',
-        raceSessionHash: 'content-1',
+        raceSessionId: 'session-1',
         carCode: 1234,
         lapFirst: 3,
         lapLast: 5,
@@ -132,17 +133,17 @@ describe('race anomaly query', () => {
     const processing = createRaceAnomalyQuery(fakeService(completedSession([], { status: 'processing', evidence: null })));
     const failed = createRaceAnomalyQuery(fakeService(completedSession([], { status: 'failed', evidence: null, error: 'worker failed' })));
 
-    await expect(missing.execute(subject, { raceSessionHash: 'missing-hash', limit: 8 })).resolves.toMatchObject({
+    await expect(missing.execute(subject, { raceSessionId: 'missing-id', limit: 8 })).resolves.toMatchObject({
       ok: true,
-      data: { status: 'missing', raceSessionHash: 'missing-hash' },
+      data: { status: 'missing', raceSessionId: 'missing-id' },
     });
-    await expect(processing.execute(subject, { raceSessionHash: 'processing-hash', limit: 8 })).resolves.toMatchObject({
+    await expect(processing.execute(subject, { raceSessionId: 'processing-id', limit: 8 })).resolves.toMatchObject({
       ok: true,
-      data: { status: 'processing', raceSessionHash: 'processing-hash' },
+      data: { status: 'processing', raceSessionId: 'processing-id' },
     });
-    await expect(failed.execute(subject, { raceSessionHash: 'failed-hash', limit: 8 })).resolves.toMatchObject({
+    await expect(failed.execute(subject, { raceSessionId: 'failed-id', limit: 8 })).resolves.toMatchObject({
       ok: true,
-      data: { status: 'failed', raceSessionHash: 'failed-hash', message: 'worker failed' },
+      data: { status: 'failed', raceSessionId: 'failed-id', message: 'worker failed' },
     });
   });
 
@@ -150,8 +151,8 @@ describe('race anomaly query', () => {
     const service: RaceSessionService = {
       resolve: async () => ({ ok: true, data: { kind: 'completed', session: completedSession() } }),
       getJob: async () => ({ ok: true, data: null }),
-      getSession: async (requestSubject, raceSessionHash) => {
-        if (requestSubject.id !== 'user-1' || raceSessionHash !== 'content-1') {
+      getSession: async (requestSubject, raceSessionId) => {
+        if (requestSubject.id !== 'user-1' || raceSessionId !== 'session-1') {
           return { ok: true, data: null };
         }
         return { ok: true, data: completedSession() };
@@ -159,7 +160,7 @@ describe('race anomaly query', () => {
     };
     const query = createRaceAnomalyQuery(service);
 
-    await expect(query.execute({ id: 'other-user' }, { raceSessionHash: 'content-1', limit: 8 })).resolves.toMatchObject({
+    await expect(query.execute({ id: 'other-user' }, { raceSessionId: 'session-1', limit: 8 })).resolves.toMatchObject({
       ok: true,
       data: { status: 'missing' },
     });
@@ -173,7 +174,7 @@ describe('race anomaly query', () => {
     };
 
     await expect(createRaceAnomalyQuery(service).execute(subject, {
-      raceSessionHash: 'content-1',
+      raceSessionId: 'session-1',
       limit: 8,
     })).resolves.toEqual({
       ok: false,
@@ -196,7 +197,7 @@ describe('race anomaly query', () => {
     };
     const query = createRaceAnomalyQuery(fakeService(completedSession([readyCorner])));
 
-    await expect(query.execute(subject, { raceSessionHash: 'content-1', limit: 8 })).resolves.toMatchObject({
+    await expect(query.execute(subject, { raceSessionId: 'session-1', limit: 8 })).resolves.toMatchObject({
       ok: true,
       data: { status: 'available', anomalyCount: 0, anomalies: [] },
     });
@@ -216,7 +217,7 @@ describe('race anomaly query', () => {
     };
     const query = createRaceAnomalyQuery(fakeService(completedSession([candidateCorner])));
 
-    await expect(query.execute(subject, { raceSessionHash: 'content-1', limit: 8 })).resolves.toMatchObject({
+    await expect(query.execute(subject, { raceSessionId: 'session-1', limit: 8 })).resolves.toMatchObject({
       ok: true,
       data: {
         status: 'available',

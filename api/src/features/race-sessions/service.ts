@@ -6,6 +6,8 @@ import { validateBlobKey } from './types/blob-store.js';
 import type { ExtractionJobRecord, RaceSessionRecord, RaceSessionStore, RaceSessionStoreError } from './types/race-session-store.js';
 import type { JobQueue } from './types/job-queue.js';
 
+export const CURRENT_EXTRACTION_VERSION = 1;
+
 export type ResolveRaceSessionError = {
   readonly code: 'INVALID_REQUEST' | 'BLOB_NOT_FOUND' | 'BLOB_UNAVAILABLE' | 'STORE_UNAVAILABLE' | 'ENQUEUE_FAILED';
   readonly message: string;
@@ -33,7 +35,7 @@ export type RaceSessionService = {
   ) => Promise<Result<RaceSessionJobStatus | null, ResolveRaceSessionError>>;
   readonly getSession: (
     subject: AuthenticatedSubject,
-    contentHash: string,
+    raceSessionId: string,
   ) => Promise<Result<RaceSessionRecord | null, ResolveRaceSessionError>>;
 };
 
@@ -100,7 +102,11 @@ export const createRaceSessionService = (
       return err(mapStoreError(existing.error));
     }
 
-    if (existing.data?.status === 'completed') {
+    if (
+      existing.data?.status === 'completed'
+      && existing.data.extractionVersion !== null
+      && existing.data.extractionVersion >= CURRENT_EXTRACTION_VERSION
+    ) {
       return ok({ kind: 'completed', session: existing.data });
     }
 
@@ -126,7 +132,9 @@ export const createRaceSessionService = (
       session = created.data;
     }
 
-    const createdJob = await sessionStore.createJob(session.id, subject.id, contentHash);
+    const createdJob = existing.data?.status === 'completed' || existing.data?.status === 'failed'
+      ? await sessionStore.startReprocessing(session.id, subject.id, contentHash)
+      : await sessionStore.createJob(session.id, subject.id, contentHash);
     if (!createdJob.ok) {
       return err(mapStoreError(createdJob.error));
     }
@@ -169,8 +177,8 @@ export const createRaceSessionService = (
     });
   },
 
-  async getSession(subject, contentHash): Promise<Result<RaceSessionRecord | null, ResolveRaceSessionError>> {
-    const result = await sessionStore.findByContentHash(subject.id, contentHash);
+  async getSession(subject, raceSessionId): Promise<Result<RaceSessionRecord | null, ResolveRaceSessionError>> {
+    const result = await sessionStore.findById(subject.id, raceSessionId);
     if (!result.ok) {
       return err(mapStoreError(result.error));
     }

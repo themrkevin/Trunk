@@ -33,6 +33,7 @@ const toSessionRecord = (row: SessionRow): RaceSessionRecord => ({
   stats: row.stats,
   evidence: row.evidence,
   schemaVersion: row.schemaVersion,
+  extractionVersion: row.extractionVersion,
   error: row.error,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
@@ -69,6 +70,16 @@ const withStoreError = async <T>(
 };
 
 export const createDrizzleRaceSessionStore = (db: Database): RaceSessionStore => ({
+  findById: (userId, raceSessionId) =>
+    withStoreError(async () => {
+      const rows = await db
+        .select()
+        .from(raceSessions)
+        .where(and(eq(raceSessions.userId, userId), eq(raceSessions.id, raceSessionId)))
+        .limit(1);
+      return rows.length === 0 ? null : toSessionRecord(rows[0]);
+    }),
+
   findByContentHash: (userId, contentHash) =>
     withStoreError(async () => {
       const rows = await db
@@ -101,6 +112,22 @@ export const createDrizzleRaceSessionStore = (db: Database): RaceSessionStore =>
         .values({ raceSessionId, userId, contentHash, status: 'pending' })
         .returning();
       return toJobRecord(rows[0]);
+    }),
+
+  startReprocessing: (raceSessionId, userId, contentHash) =>
+    withStoreError(async () => {
+      const now = new Date();
+      return await db.transaction(async (tx) => {
+        await tx
+          .update(raceSessions)
+          .set({ status: 'processing', error: null, updatedAt: now })
+          .where(eq(raceSessions.id, raceSessionId));
+        const rows = await tx
+          .insert(extractionJobs)
+          .values({ raceSessionId, userId, contentHash, status: 'pending' })
+          .returning();
+        return toJobRecord(rows[0]);
+      });
     }),
 
   findActiveJob: (userId, contentHash) =>
@@ -163,6 +190,7 @@ export const createDrizzleRaceSessionStore = (db: Database): RaceSessionStore =>
           .update(raceSessions)
           .set({
             status: 'completed',
+            extractionVersion: payload.extractionVersion,
             fileSizeBytes: payload.fileSizeBytes,
             frameCount: payload.frameCount,
             sampleRateHz: payload.sampleRateHz,

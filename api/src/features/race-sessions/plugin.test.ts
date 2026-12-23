@@ -27,6 +27,7 @@ const config: TrunkConfig = {
 const userId = 'user-1';
 const blobKey = `u/${userId}/races/session.race`;
 const payload: CompleteExtractionInput = {
+  extractionVersion: 1,
   fileSizeBytes: 15,
   frameCount: 1,
   sampleRateHz: 60,
@@ -157,7 +158,7 @@ describe('race sessions plugin', () => {
       expect((await sessionStore.completeExtraction(jobId, payload)).ok).toBe(true);
 
       const completed = await app.inject({
-        method: 'GET', url: `/v1/race-sessions/${job.data.contentHash}`,
+        method: 'GET', url: `/v1/race-sessions/${job.data.raceSessionId}`,
         headers: { authorization: 'Bearer test' },
       });
       const repeated = await app.inject({
@@ -165,7 +166,7 @@ describe('race sessions plugin', () => {
         headers: { authorization: 'Bearer test' }, payload: { blobKey },
       });
       const otherUser = await app.inject({
-        method: 'GET', url: `/v1/race-sessions/${job.data.contentHash}`,
+        method: 'GET', url: `/v1/race-sessions/${job.data.raceSessionId}`,
         headers: { authorization: 'Bearer other' },
       });
       expect(completed.statusCode).toBe(200);

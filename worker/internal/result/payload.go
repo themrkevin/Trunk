@@ -9,6 +9,7 @@ import (
 )
 
 const SchemaVersion = 1
+const ExtractionVersion = 1
 
 type NumericRange struct {
 	Minimum *float64 `json:"minimum"`
@@ -42,6 +43,7 @@ type SessionStats struct {
 }
 
 type CompleteExtractionPayload struct {
+	ExtractionVersion int                      `json:"extractionVersion"`
 	FileSizeBytes   int64                    `json:"fileSizeBytes"`
 	FrameCount      int                      `json:"frameCount"`
 	SampleRateHz    int                      `json:"sampleRateHz"`
@@ -115,6 +117,7 @@ func BuildPayload(data []byte) (CompleteExtractionPayload, error) {
 	}
 
 	payload := CompleteExtractionPayload{
+		ExtractionVersion: ExtractionVersion,
 		FileSizeBytes:   int64(len(data)),
 		FrameCount:      inspection.PacketCount,
 		SampleRateHz:    int(inspection.Header.SampleRate),
