@@ -62,6 +62,29 @@ For auth-enabled live testing, use the dedicated test-only auth script:
 npm run dev:local-auth
 ```
 
+For a safe restart that stops duplicate Trunk API watchers and listeners first:
+
+```zsh
+npm run dev:clean
+npm run dev:local-auth:clean
+```
+
+API development configuration is centralized in `scripts/run-api.zsh`. Override it outside the npm command:
+
+```zsh
+TRUNK_API_PORT=3005 npm run dev:local-auth:clean
+LOCAL_AUTH_TOKEN=custom-test-token npm run dev:local-auth
+PORT=3005 npm run dev
+```
+
+The runner also treats `TRUNK_API_PORT` as the canonical API port, falling back to `PORT`, then `3004`. Set `RACE_ENGINEER_PROXY_URL` in the app when changing the port.
+
+To inspect without stopping anything:
+
+```zsh
+zsh scripts/ensure-api-stopped.zsh "${TRUNK_API_PORT:-3004}" --check
+```
+
 Use `Authorization: Bearer test-token` when this authenticated variant is running.
 The token is test configuration only; do not use it as a real credential or
 commit it in environment files.
@@ -95,13 +118,13 @@ request URL, authorization header, or raw audio payload.
 
 3. In Xcode, choose **Product > Scheme > Edit Scheme > Run > Arguments**.
   Under **Environment Variables**, add `RACE_ENGINEER_PROXY_URL` with the value
-  `http://<Mac-local-hostname>.local:3000`, replacing the placeholder with the
+  `http://<Mac-local-hostname>.local:3004`, replacing the placeholder with the
   hostname from step 1. Run the Debug build on the iPhone from Xcode so the
   launch environment is supplied.
 4. Allow local-network and microphone access when prompted. Ensure the Mac's
-  firewall and Wi-Fi client isolation do not block access to TCP port 3000.
+  firewall and Wi-Fi client isolation do not block access to TCP port 3004.
 
-Simulator Debug builds default to `http://127.0.0.1:3000`; the same environment
+Simulator Debug builds default to `http://127.0.0.1:3004`; the same environment
 variable can override that default. Device Debug builds require an explicit URL.
 An invalid or missing device URL leaves the proxy unconfigured, with no automatic
 direct-Gemini fallback. Release builds do not use this development configuration.
@@ -117,7 +140,7 @@ hostname resolution, and network access still require a physical-device smoke te
 Use a WebSocket client that can send JSON text frames and binary frames.
 
 1. Connect to:
-   `ws://127.0.0.1:3000/v1/voice-assistant/sessions`
+   `ws://127.0.0.1:3004/v1/voice-assistant/sessions`
 2. Add:
    `Authorization: Bearer test-token`
 3. Wait for the WebSocket upgrade before sending protocol messages.
