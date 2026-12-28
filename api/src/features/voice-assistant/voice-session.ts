@@ -67,6 +67,7 @@ export class VoiceSession {
       visitId,
       outcome: voiceDiagnosticOutcomes.started,
       elapsedMs: 0,
+      raceSessionAttached: raceSessionId !== undefined && raceSessionId.trim().length > 0,
     });
 
     const result = await provider.connect(

@@ -12,7 +12,7 @@ import type { TrunkConfigInput } from '../src/core/config.js';
  * S3_BUCKET / S3_ACCESS_KEY / S3_SECRET via env from your keychain.
  */
 const development: TrunkConfigInput = {
-  port: 3000,
+  port: 3004,
   host: '127.0.0.1',
   geminiModel: 'gemini-3.1-flash-live-preview',
   credentialLifetimeMinutes: 30,
