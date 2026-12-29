@@ -49,6 +49,9 @@ npm run build        # build all workspaces
 
 For the API + Go worker race-session extraction workflow, see [Race Session Evidence System](docs/race-session-evidence.md).
 
+For cross-system architecture and current progress across RaceEngineer, its Swift
+packages, and Trunk, see the [RaceEngineer System Roadmap](docs/system-roadmap.md).
+
 To target the API directly: `npm run <script> --workspace api`.
 
 ## Conventions

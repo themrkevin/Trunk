@@ -14,6 +14,8 @@ const results = {
   unexpectedToolShape: false,
   audioChunksReceived: 0,
   toolResultTurnCompleted: false,
+  pendingToolCallReceived: false,
+  pendingToolCancellationAttempted: false,
   cancellationIdsReceived: 0,
   cancellationMatchedPendingTool: false,
   syntheticActivitySent: false,
@@ -34,7 +36,12 @@ const finish = (outcome) => {
     session?.close();
   } catch {}
   process.stdout.write(`${JSON.stringify({ outcome, ...results })}\n`);
-  process.exit(outcome === 'observations_complete' ? 0 : 1);
+  const completedOutcomes = new Set([
+    'observations_complete',
+    'cancellation_not_observed',
+    'pending_tool_not_received',
+  ]);
+  process.exit(completedOutcomes.has(outcome) ? 0 : 1);
 };
 
 process.on('uncaughtException', () => finish('sanitized_runtime_failure'));
@@ -54,16 +61,6 @@ const handleMessage = (message) => {
 
   const cancelledIds = message.toolCallCancellation?.ids ?? [];
   results.cancellationIdsReceived += cancelledIds.length;
-  for (const identifier of cancelledIds) {
-    if (pendingIds.delete(identifier)) {
-      results.cancellationMatchedPendingTool = true;
-    }
-  }
-
-  if (results.cancellationMatchedPendingTool) {
-    finish('observations_complete');
-    return;
-  }
 
   if (message.serverContent?.turnComplete === true && results.toolResultsSent > 0) {
     results.toolResultTurnCompleted = true;
@@ -77,11 +74,12 @@ const handleMessage = (message) => {
       return;
     }
 
-    if (completedIds.has(call.id)) continue;
+    if (completedIds.has(call.id) || pendingIds.has(call.id)) continue;
 
     results.toolCallsReceived += 1;
     if (stage === 'pending_requested') {
       pendingIds.add(call.id);
+      results.pendingToolCallReceived = true;
     } else {
       completedIds.add(call.id);
       responses.push({
@@ -93,6 +91,17 @@ const handleMessage = (message) => {
         },
       });
     }
+  }
+
+  for (const identifier of cancelledIds) {
+    if (pendingIds.delete(identifier)) {
+      results.cancellationMatchedPendingTool = true;
+    }
+  }
+
+  if (results.cancellationMatchedPendingTool) {
+    finish('observations_complete');
+    return;
   }
 
   if (responses.length > 0) {
@@ -111,15 +120,14 @@ const handleMessage = (message) => {
   if (stage === 'initial' && results.toolResultTurnCompleted && results.audioChunksReceived > 0) {
     stage = 'pending_requested';
     sendSyntheticActivity('Cancel that lookup before it returns. Call get_race_anomalies once for synthetic-pending-session on lap 4.');
-  }
-
-  if (pendingIds.size > 0 && stage === 'pending_requested') {
+  } else if (pendingIds.size > 0 && stage === 'pending_requested') {
     stage = 'pending_interrupted';
+    results.pendingToolCancellationAttempted = true;
     sendSyntheticActivity('Cancel that lookup. Do not call tools again.');
-  }
-
-  if (results.toolResultTurnCompleted && results.audioChunksReceived > 0) {
-    finish('observations_complete');
+  } else if (stage === 'pending_requested' && message.serverContent?.turnComplete === true) {
+    finish('pending_tool_not_received');
+  } else if (stage === 'pending_interrupted' && message.serverContent?.turnComplete === true) {
+    finish('cancellation_not_observed');
   }
 };
 
