@@ -8,14 +8,17 @@
     "shared"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace api",
-    "dev:local-auth": "AUTH_REQUIRED=true LOCAL_AUTH_TOKEN=test-token npm run dev --workspace api",
+    "dev": "zsh scripts/run-api.zsh dev",
+    "dev:clean": "zsh scripts/run-api.zsh dev-clean",
+    "dev:local-auth": "zsh scripts/run-api.zsh local-auth",
+    "dev:local-auth:clean": "zsh scripts/run-api.zsh local-auth-clean",
     "worker:dev": "zsh -c 'source scripts/secrets.zsh && cd worker && REDIS_URL=${REDIS_URL:-redis://localhost:6379} S3_REGION=${S3_REGION:-us-east-2} S3_BUCKET=${S3_BUCKET:-trunk-s3-dev-487694860761-us-east-2-an} exec go run .'",
     "build": "npm run build --workspaces --if-present",
     "start": "npm run start --workspace api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "test:watch": "npm run test:watch --workspace api"
+    "test:watch": "npm run test:watch --workspace api",
+    "probe:race-anomalies": "zsh -c 'source scripts/secrets.zsh && exec node scripts/probe-race-anomalies-live.mjs'"
   },
   "repository": {
     "type": "git",

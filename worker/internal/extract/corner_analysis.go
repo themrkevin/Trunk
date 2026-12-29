@@ -177,6 +177,7 @@ type CornerEvidence struct {
 	EvidenceConfidence                             float32                  `json:"evidenceConfidence"`
 	DomainTags                                     CornerEvidenceDomainTags `json:"domainTags"`
 	DataWarnings                                   []string                 `json:"dataWarnings"`
+	PotentialAnomalies                             []PotentialAnomaly       `json:"potentialAnomalies"`
 }
 
 func ExtractCornerEvidence(packets []GT7Packet, windows []CornerPerformanceWindow, sampleRate uint16) []CornerEvidence {
@@ -255,6 +256,7 @@ func makeCornerEvidence(
 		window.ExitSpeedMetersPerSecond,
 	)
 	warnings = append(warnings, domainWarnings...)
+	potentialAnomalies := potentialAnomaliesFromDomainTags(domainTags, confidence, warnings)
 
 	return CornerEvidence{
 		CornerIndex:                                    cornerIndex,
@@ -285,6 +287,7 @@ func makeCornerEvidence(
 		EvidenceConfidence:                             confidence,
 		DomainTags:                                     domainTags,
 		DataWarnings:                                   warnings,
+		PotentialAnomalies:                             potentialAnomalies,
 	}
 }
 
@@ -322,6 +325,34 @@ func cornerEvidenceDomainTags(
 		SuspensionBehavior: status,
 		AeroInfluence:      aeroStatus,
 	}, warnings
+}
+
+func potentialAnomaliesFromDomainTags(
+	domainTags CornerEvidenceDomainTags,
+	confidence float32,
+	warnings []string,
+) []PotentialAnomaly {
+	candidates := make([]PotentialAnomaly, 0, 5)
+	addCandidate := func(class string, status string, supportingVariables []string) {
+		if status != "caution" {
+			return
+		}
+		candidates = append(candidates, PotentialAnomaly{
+			ConfirmationStatus:  "candidate",
+			Confidence:          confidence,
+			SupportingVariables: supportingVariables,
+			ReasonCodes:         append([]string{}, warnings...),
+			AnomalyClass:        class,
+		})
+	}
+
+	addCandidate("rideControl", domainTags.RideControl, []string{"entrySpeed", "minimumSpeed", "exitSpeed", "packetWindow"})
+	addCandidate("platformContact", domainTags.PlatformContact, []string{"entrySpeed", "minimumSpeed", "exitSpeed", "packetWindow"})
+	addCandidate("gripUtilization", domainTags.GripUtilization, []string{"entrySpeed", "minimumSpeed", "exitSpeed", "exitThrottle", "exitAcceleration"})
+	addCandidate("suspensionBehavior", domainTags.SuspensionBehavior, []string{"minimumSpeed", "exitAcceleration", "packetWindow"})
+	addCandidate("aeroInfluence", domainTags.AeroInfluence, []string{"entrySpeed", "exitSpeed"})
+
+	return candidates
 }
 
 func cornerEvidenceConfidence(hasLapTiming, hasThrottlePickup bool, duration float64, exitAcceleration float32, possibleCorner bool, warningCount int) float32 {
@@ -386,4 +417,12 @@ func maxFloat32(left, right float32) float32 {
 		return left
 	}
 	return right
+}
+
+type PotentialAnomaly struct {
+	ConfirmationStatus  string   `json:"confirmationStatus"`
+	Confidence          float32  `json:"confidence"`
+	SupportingVariables []string `json:"supportingVariables"`
+	ReasonCodes         []string `json:"reasonCodes"`
+	AnomalyClass        string   `json:"anomalyClass"`
 }

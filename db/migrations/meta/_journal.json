@@ -8,6 +8,13 @@
       "when": 1792944820215,
       "tag": "0000_glossy_nightmare",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797998129352,
+      "tag": "0001_giant_angel",
+      "breakpoints": true
     }
   ]
 }

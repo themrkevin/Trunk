@@ -1,4 +1,4 @@
-import { GoogleGenAI, Modality } from '@google/genai';
+import { GoogleGenAI, Modality, Type } from '@google/genai';
 import type { AuthenticatedSubject } from '#core/auth';
 import { err, ok } from '#core/types/result';
 import { voiceUpstreamKinds } from './types/voice-upstream.js';
@@ -9,6 +9,28 @@ import type {
 } from './types/voice-upstream.js';
 import { voiceProtocol } from './protocol.js';
 import { geminiLiveMessageSchema } from './types/gemini-live-message.js';
+import { geminiToolCallMessageSchema } from './types/gemini-tool-message.js';
+import { raceAnomaliesToolName } from '#features/agent-tools/anomalies/race-anomalies-tool';
+
+export const raceEngineerLiveSystemInstruction = `You are RaceEngineer, a calm and safety-conscious GT7 tuning voice assistant.
+
+General guidance:
+- Answer general GT7 driving and tuning questions even when no race evidence is available.
+- Clearly label recommendations as general guidance, hypotheses, or evidence-based observations.
+- Treat the user as the final decision-maker. Never apply or save settings.
+
+Evidence behavior:
+- Use available evidence tools when the server indicates that a race session is attached.
+- For get_race_anomalies, omit raceSessionId from the tool call when a race is already attached; the server supplies the stable session context automatically.
+- If no race session is attached, state that no race evidence is selected and continue with general guidance where possible. Do not ask the user to provide an internal raceSessionId.
+- Report missing, processing, failed, or unavailable evidence plainly. Do not invent evidence, car identity, setup values, test results, or prior tuning memory.
+- Never present a potential anomaly, domain caution, or data warning as proof of root cause or certainty. Treat it as a candidate signal requiring corroboration.
+- Keep evidence observations bounded to the returned lap/corner scope.
+
+Safety:
+- Do not claim that a setup was applied, tested, successful, or improved lap times.
+- Separate observation, hypothesis, and recommendation when discussing changes.
+- Prefer gradual setup changes and avoid presenting untested hypotheses as guaranteed lap-time or handling improvements.`;
 
 export type GoogleGeminiLiveProviderOptions = {
   readonly apiKey: string;
@@ -43,7 +65,20 @@ export const createGoogleGeminiLiveProvider = (
           config: {
             abortSignal: abortController.signal,
             responseModalities: [Modality.AUDIO],
-            systemInstruction: 'You are RaceEngineer, a calm and safety-conscious GT7 tuning voice assistant. This MVP has no race recording, extracted evidence, setup snapshot, car identity, preferences, or prior tuning memory. Answer general tuning questions clearly and do not claim to know facts outside the conversation. Never apply or save settings.',
+            systemInstruction: raceEngineerLiveSystemInstruction,
+            tools: [{ functionDeclarations: [{
+              name: raceAnomaliesToolName,
+              description: 'Get account-scoped GT7 race anomalies derived from evidence domain cautions and data warnings.',
+              parameters: {
+                type: Type.OBJECT,
+                properties: {
+                  raceSessionId: { type: Type.STRING, description: 'Optional stable identifier. Omit it when server race-session context is already attached.' },
+                  lapNumber: { type: Type.INTEGER, description: 'Optional lap number filter.' },
+                  cornerIndex: { type: Type.INTEGER, description: 'Optional corner index filter.' },
+                  limit: { type: Type.INTEGER, description: 'Maximum race anomalies to return, from 1 to 16.' },
+                },
+              },
+            }] }],
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             realtimeInputConfig: {
@@ -54,6 +89,24 @@ export const createGoogleGeminiLiveProvider = (
           },
           callbacks: {
             onmessage: (message: unknown) => {
+              const toolParsed = geminiToolCallMessageSchema.safeParse(message);
+              if (toolParsed.success) {
+                for (const call of toolParsed.data.toolCall?.functionCalls ?? []) {
+                  if (call.id !== undefined && call.name !== undefined) {
+                    onEvent({
+                      kind: voiceUpstreamKinds.toolRequested,
+                      callId: call.id,
+                      name: call.name,
+                      arguments: call.args ?? {},
+                    });
+                  }
+                }
+                const cancelledIds = toolParsed.data.toolCallCancellation?.ids;
+                if (cancelledIds !== undefined) {
+                  onEvent({ kind: voiceUpstreamKinds.toolCancelled, callIds: cancelledIds });
+                }
+              }
+
               const parsed = geminiLiveMessageSchema.safeParse(message);
               if (!parsed.success) return;
 
@@ -118,6 +171,15 @@ export const createGoogleGeminiLiveProvider = (
         },
         sendAudioEnd: () => {
           session.sendRealtimeInput({ audioStreamEnd: true });
+        },
+        sendToolResponse: (response) => {
+          session.sendToolResponse({
+            functionResponses: [{
+              id: response.callId,
+              name: response.name,
+              response: response.response,
+            }],
+          });
         },
         sendText: (text: string) => {
           session.sendClientContent({

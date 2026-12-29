@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { AuthenticatedSubject, Authenticator } from '#core/auth';
 import type { VoiceUpstreamProvider } from './types/voice-upstream.js';
+import type { RaceAnomaliesTool } from '#features/agent-tools/anomalies/race-anomalies-tool';
 import { createControlSender, decodeVoiceFrame, parseVoiceControl, voiceProtocol } from './protocol.js';
 import { VoiceSession } from './voice-session.js';
 
@@ -15,6 +16,8 @@ export type VoiceAssistantPluginOptions = {
   readonly provider: VoiceUpstreamProvider;
   readonly idleTimeoutMs?: number;
   readonly maxConnectionMs?: number;
+  readonly raceAnomaliesTool?: RaceAnomaliesTool;
+  readonly toolTimeoutMs?: number;
 };
 
 export const voiceAssistantPlugin: FastifyPluginAsync<VoiceAssistantPluginOptions> = async (
@@ -57,6 +60,8 @@ export const voiceAssistantPlugin: FastifyPluginAsync<VoiceAssistantPluginOption
       },
       idleTimeoutMs: options.idleTimeoutMs ?? 5 * 60_000,
       maxConnectionMs: options.maxConnectionMs ?? 30 * 60_000,
+      raceAnomaliesTool: options.raceAnomaliesTool,
+      toolTimeoutMs: options.toolTimeoutMs,
     });
 
     socket.on('close', () => session.dispose());
@@ -89,7 +94,10 @@ export const voiceAssistantPlugin: FastifyPluginAsync<VoiceAssistantPluginOption
       if (controlMessage.data.type === voiceProtocol.client.close) {
         session.closeSession(1000, voiceProtocol.closeReasons.normal);
       } else if (controlMessage.data.type === voiceProtocol.client.sessionStart) {
-        void session.start(controlMessage.data.payload.visitId);
+        void session.start(
+          controlMessage.data.payload.visitId,
+          controlMessage.data.payload.raceSessionId,
+        );
       } else if (controlMessage.data.type === voiceProtocol.client.textInput) {
         session.sendText(controlMessage.data.payload.text);
       } else if (controlMessage.data.type === voiceProtocol.client.audioEnd) {

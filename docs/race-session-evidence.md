@@ -76,7 +76,7 @@ A local golden fixture can be copied into `worker/testdata/` with `sh scripts/fe
 In Postman, create a `POST` request to:
 
 ```text
-http://127.0.0.1:3000/v1/race-sessions/resolve
+http://127.0.0.1:3004/v1/race-sessions/resolve
 ```
 
 Set `Content-Type: application/json` and use this body, replacing the key with the exact uploaded key:
@@ -96,16 +96,16 @@ Expected responses:
 - `400`, `401`, or `404`: invalid key/body, authentication failure, or missing/unowned S3 object.
 - `502`: enqueue or blob-service failure.
 
-For a `202`, issue a `GET` to the returned `statusUrl`, prefixed with `http://127.0.0.1:3000`, until status is `completed` or `failed`. On completion, fetch:
+For a `202`, issue a `GET` to the returned `statusUrl`, prefixed with `http://127.0.0.1:3004`, until status is `completed` or `failed`. On completion, fetch:
 
 ```text
-GET http://127.0.0.1:3000/v1/race-sessions/<contentHash>
+GET http://127.0.0.1:3004/v1/race-sessions/<contentHash>
 ```
 
 A simple terminal equivalent is:
 
 ```sh
-curl -i http://127.0.0.1:3000/v1/race-sessions/resolve \
+curl -i http://127.0.0.1:3004/v1/race-sessions/resolve \
   -H 'Content-Type: application/json' \
   -d '{"blobKey":"u/local-development-user/races/<uuid>.race"}'
 ```

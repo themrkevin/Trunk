@@ -1,6 +1,6 @@
 # Voice Prompt Live Testing Guide
 
-> Last updated: 2026-12-15
+> Last updated: 2026-12-18
 >
 > This is the operator-facing guide for live voice-proxy testing. It is separate
 > from implementation planning and is not part of CI.
@@ -10,8 +10,8 @@
 This guide verifies real provider and network behavior that the fake upstream
 tests cannot prove. It is opt-in and may require credentials or incur provider usage.
 
-A successful smoke test demonstrates transport behavior only. It does not verify:
-- Evidence tools or race-session retrieval.
+A successful smoke test demonstrates transport behavior only. It does not by itself verify:
+- Live `get_race_anomalies` invocation or account-scoped race-session retrieval.
 - Tuning correctness or setup recommendations.
 - Recording selection or car identity.
 - Native app playback or microphone barge-in quality.
@@ -62,6 +62,29 @@ For auth-enabled live testing, use the dedicated test-only auth script:
 npm run dev:local-auth
 ```
 
+For a safe restart that stops duplicate Trunk API watchers and listeners first:
+
+```zsh
+npm run dev:clean
+npm run dev:local-auth:clean
+```
+
+API development configuration is centralized in `scripts/run-api.zsh`. Override it outside the npm command:
+
+```zsh
+TRUNK_API_PORT=3005 npm run dev:local-auth:clean
+LOCAL_AUTH_TOKEN=custom-test-token npm run dev:local-auth
+PORT=3005 npm run dev
+```
+
+The runner also treats `TRUNK_API_PORT` as the canonical API port, falling back to `PORT`, then `3004`. Set `RACE_ENGINEER_PROXY_URL` in the app when changing the port.
+
+To inspect without stopping anything:
+
+```zsh
+zsh scripts/ensure-api-stopped.zsh "${TRUNK_API_PORT:-3004}" --check
+```
+
 Use `Authorization: Bearer test-token` when this authenticated variant is running.
 The token is test configuration only; do not use it as a real credential or
 commit it in environment files.
@@ -95,13 +118,13 @@ request URL, authorization header, or raw audio payload.
 
 3. In Xcode, choose **Product > Scheme > Edit Scheme > Run > Arguments**.
   Under **Environment Variables**, add `RACE_ENGINEER_PROXY_URL` with the value
-  `http://<Mac-local-hostname>.local:3000`, replacing the placeholder with the
+  `http://<Mac-local-hostname>.local:3004`, replacing the placeholder with the
   hostname from step 1. Run the Debug build on the iPhone from Xcode so the
   launch environment is supplied.
 4. Allow local-network and microphone access when prompted. Ensure the Mac's
-  firewall and Wi-Fi client isolation do not block access to TCP port 3000.
+  firewall and Wi-Fi client isolation do not block access to TCP port 3004.
 
-Simulator Debug builds default to `http://127.0.0.1:3000`; the same environment
+Simulator Debug builds default to `http://127.0.0.1:3004`; the same environment
 variable can override that default. Device Debug builds require an explicit URL.
 An invalid or missing device URL leaves the proxy unconfigured, with no automatic
 direct-Gemini fallback. Release builds do not use this development configuration.
@@ -117,7 +140,7 @@ hostname resolution, and network access still require a physical-device smoke te
 Use a WebSocket client that can send JSON text frames and binary frames.
 
 1. Connect to:
-   `ws://127.0.0.1:3000/v1/voice-assistant/sessions`
+   `ws://127.0.0.1:3004/v1/voice-assistant/sessions`
 2. Add:
    `Authorization: Bearer test-token`
 3. Wait for the WebSocket upgrade before sending protocol messages.
@@ -244,5 +267,37 @@ The MVP is ready to proceed when:
 - Disconnect cleanup works for downstream and upstream failures.
 - The process remains within observed setup, idle, frame, and queue limits.
 
-No pass is claimed for evidence tools or acoustic barge-in. Those require later
-specific test phases.
+Hermetic race-anomaly and voice-session lifecycle tests pass. Current
+`domain-caution` tags and `data-warning` entries are worker-produced candidate
+signals only; they are not confirmed anomalies until corroborated across laps,
+corners, and independent telemetry variables.
+
+An opt-in direct
+provider probe validates Live tool declaration and matching-ID response delivery:
+
+```zsh
+npm run probe:race-anomalies
+```
+
+The direct probe uses synthetic anomaly data and now observes provider tool
+cancellation IDs for a pending call. It does not verify account-scoped race-session
+retrieval or native-device acoustic barge-in.
+
+For account isolation, use the authenticated race-session API:
+
+- Create or complete a synthetic race session as `test-user`.
+- Request it with `Authorization: Bearer test-token` and expect `200`.
+- Repeat with a different authenticated subject and expect `404`/`SESSION_NOT_FOUND`.
+- Verify the anomaly tool receives only the subject's own resolved session.
+
+For provider cancellation, run `npm run probe:race-anomalies` and record whether
+`cancellationIdsReceived` and `cancellationMatchedPendingTool` are both observed.
+Absence of cancellation IDs is inconclusive, not a pass or a failure.
+
+A 2026-12-21 run passed normal provider tool delivery: setup acknowledged, one
+anomaly tool call was received, one matching call-ID result was sent, thirteen
+audio chunks were counted, and the post-tool turn completed. Synthetic activity
+was sent, but the provider returned zero cancellation IDs, so cancellation support
+remains inconclusive rather than failed or confirmed.
+
+A 2026-12-18 run passed the provider portion: setup acknowledged, one anomaly

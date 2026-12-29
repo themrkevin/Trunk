@@ -1,6 +1,43 @@
 package extract
 
-import "testing"
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+)
+
+func TestPotentialAnomalyJSONMatchesExtractionContract(t *testing.T) {
+	for _, warnings := range [][]string{nil, {"anchorLapTimeUnavailable"}} {
+		candidates := potentialAnomaliesFromDomainTags(
+			CornerEvidenceDomainTags{RideControl: "caution"}, 0.8, warnings,
+		)
+		encoded, err := json.Marshal(candidates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded []map[string]any
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if len(decoded) != 1 {
+			t.Fatalf("got %d candidates, want 1", len(decoded))
+		}
+		candidate := decoded[0]
+		if _, exists := candidate["class"]; exists {
+			t.Fatal("unexpected legacy class field")
+		}
+		if candidate["anomalyClass"] != "rideControl" || candidate["confirmationStatus"] != "candidate" {
+			t.Fatalf("unexpected candidate: %v", candidate)
+		}
+		reasonCodes, ok := candidate["reasonCodes"].([]any)
+		if !ok || len(reasonCodes) != len(warnings) {
+			t.Fatalf("reasonCodes = %v, want array with %d entries", candidate["reasonCodes"], len(warnings))
+		}
+		if len(warnings) > 0 && !reflect.DeepEqual(reasonCodes, []any{warnings[0]}) {
+			t.Fatalf("reasonCodes = %v, want %v", reasonCodes, warnings)
+		}
+	}
+}
 
 func TestCornerAnalysisAndEvidenceMatchTelemetryKitFixture(t *testing.T) {
 	packets := cornerTestPackets(t)
@@ -39,6 +76,14 @@ func TestCornerAnalysisAndEvidenceMatchTelemetryKitFixture(t *testing.T) {
 	}
 	if item.DomainTags.GripUtilization != "ready" || item.DomainTags.RideControl != "caution" || item.DomainTags.AeroInfluence != "unavailable" {
 		t.Fatalf("unexpected domain tags: %+v", item.DomainTags)
+	}
+	if len(item.PotentialAnomalies) != 3 {
+		t.Fatalf("potential anomaly count = %d, want 3: %+v", len(item.PotentialAnomalies), item.PotentialAnomalies)
+	}
+	for _, potential := range item.PotentialAnomalies {
+		if potential.ConfirmationStatus != "candidate" {
+			t.Fatalf("unexpected confirmation status: %+v", potential)
+		}
 	}
 	if !containsWarning(item.DataWarnings, "anchorLapTimeUnavailable") || !containsWarning(item.DataWarnings, "domainSignalsUnavailable:aeroHighSpeedContext") {
 		t.Fatalf("unexpected evidence warnings: %v", item.DataWarnings)

@@ -24,6 +24,7 @@ export type VoiceDiagnosticEvent =
     readonly visitId: string;
     readonly outcome: typeof voiceDiagnosticOutcomes.started;
     readonly elapsedMs: number;
+    readonly raceSessionAttached: boolean;
   }
   | {
     readonly kind: typeof voiceDiagnosticKinds.sessionReady;

@@ -40,12 +40,17 @@ All commands run from the repo root and delegate into the appropriate workspace:
 ```sh
 npm install          # install + link workspaces
 npm run dev          # run the API with hot reload (tsx watch)
+npm run dev:clean    # stop existing Trunk API processes, then run with hot reload
+npm run dev:local-auth:clean # stop existing API processes, then run auth-enabled dev
 npm run typecheck    # typecheck all workspaces
 npm test             # run tests in all workspaces
 npm run build        # build all workspaces
 ```
 
 For the API + Go worker race-session extraction workflow, see [Race Session Evidence System](docs/race-session-evidence.md).
+
+For cross-system architecture and current progress across RaceEngineer, its Swift
+packages, and Trunk, see the [RaceEngineer System Roadmap](docs/system-roadmap.md).
 
 To target the API directly: `npm run <script> --workspace api`.
 

@@ -49,6 +49,23 @@ describe('voice diagnostics', () => {
     expect(JSON.stringify(errors[0])).not.toContain('transcript');
   });
 
+  it('records race-session attachment without payloads', () => {
+    const info: VoiceDiagnosticEvent[] = [];
+    const diagnostics = createVoiceDiagnostics({
+      info: (event) => info.push(event),
+      error: () => {},
+    }, 'visit-1');
+    diagnostics.emit({
+      kind: 'voice_session_started',
+      visitId: 'visit-1',
+      outcome: 'started',
+      elapsedMs: 0,
+      raceSessionAttached: true,
+    });
+    expect(info[0]).toMatchObject({ raceSessionAttached: true });
+    expect(info[0]).not.toHaveProperty('raceSessionId');
+  });
+
   it('defines tool start and completion events without payloads', () => {
     const info: VoiceDiagnosticEvent[] = [];
     const diagnostics = createVoiceDiagnostics({

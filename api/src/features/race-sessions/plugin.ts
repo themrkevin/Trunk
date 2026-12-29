@@ -66,13 +66,13 @@ export const raceSessionsPlugin: FastifyPluginAsync<RaceSessionsPluginOptions> =
     return reply.code(200).send({ ok: true, data: result.data });
   });
 
-  fastify.get<{ Params: { contentHash: string } }>('/v1/race-sessions/:contentHash', async (request, reply) => {
+  fastify.get<{ Params: { raceSessionId: string } }>('/v1/race-sessions/:raceSessionId', async (request, reply) => {
     const authentication = options.authenticator.authenticate(request.headers.authorization);
     if (!authentication.ok) {
       return reply.code(401).send({ ok: false, error: authentication.error });
     }
 
-    const result = await options.service.getSession(authentication.data, request.params.contentHash);
+    const result = await options.service.getSession(authentication.data, request.params.raceSessionId);
     if (!result.ok) {
       return reply.code(statusForError(result.error.code)).send({ ok: false, error: result.error });
     }

@@ -37,6 +37,7 @@ export const createFakeVoiceUpstreamProvider = (
         sendAudio: (data) => sentAudio.push(Buffer.from(data)),
         sendAudioEnd: () => {},
         sendText: (text) => sentText.push(text),
+        sendToolResponse: () => {},
         close: () => {
           closed.count += 1;
         },

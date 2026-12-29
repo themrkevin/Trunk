@@ -3,6 +3,7 @@
   "jobId": "00000000-0000-4000-8000-000000000001",
   "status": "completed",
   "payload": {
+    "extractionVersion": 1,
     "fileSizeBytes": 2866000,
     "frameCount": 7788,
     "sampleRateHz": 60,
@@ -94,7 +95,54 @@
           "suspensionBehavior": "caution",
           "aeroInfluence": "caution"
         },
-        "dataWarnings": []
+        "dataWarnings": [],
+        "potentialAnomalies": [
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 1,
+            "supportingVariables": [
+              "entrySpeed",
+              "minimumSpeed",
+              "exitSpeed",
+              "packetWindow"
+            ],
+            "reasonCodes": [],
+            "anomalyClass": "rideControl"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 1,
+            "supportingVariables": [
+              "entrySpeed",
+              "minimumSpeed",
+              "exitSpeed",
+              "packetWindow"
+            ],
+            "reasonCodes": [],
+            "anomalyClass": "platformContact"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 1,
+            "supportingVariables": [
+              "minimumSpeed",
+              "exitAcceleration",
+              "packetWindow"
+            ],
+            "reasonCodes": [],
+            "anomalyClass": "suspensionBehavior"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 1,
+            "supportingVariables": [
+              "entrySpeed",
+              "exitSpeed"
+            ],
+            "reasonCodes": [],
+            "anomalyClass": "aeroInfluence"
+          }
+        ]
       },
       {
         "cornerIndex": 1,
@@ -132,6 +180,61 @@
         },
         "dataWarnings": [
           "nonPositiveMinimumToExitDuration"
+        ],
+        "potentialAnomalies": [
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.8,
+            "supportingVariables": [
+              "entrySpeed",
+              "minimumSpeed",
+              "exitSpeed",
+              "packetWindow"
+            ],
+            "reasonCodes": [
+              "nonPositiveMinimumToExitDuration"
+            ],
+            "anomalyClass": "rideControl"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.8,
+            "supportingVariables": [
+              "entrySpeed",
+              "minimumSpeed",
+              "exitSpeed",
+              "packetWindow"
+            ],
+            "reasonCodes": [
+              "nonPositiveMinimumToExitDuration"
+            ],
+            "anomalyClass": "platformContact"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.8,
+            "supportingVariables": [
+              "minimumSpeed",
+              "exitAcceleration",
+              "packetWindow"
+            ],
+            "reasonCodes": [
+              "nonPositiveMinimumToExitDuration"
+            ],
+            "anomalyClass": "suspensionBehavior"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.8,
+            "supportingVariables": [
+              "entrySpeed",
+              "exitSpeed"
+            ],
+            "reasonCodes": [
+              "nonPositiveMinimumToExitDuration"
+            ],
+            "anomalyClass": "aeroInfluence"
+          }
         ]
       },
       {
@@ -170,6 +273,49 @@
         },
         "dataWarnings": [
           "domainSignalsUnavailable:aeroHighSpeedContext"
+        ],
+        "potentialAnomalies": [
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.95000005,
+            "supportingVariables": [
+              "entrySpeed",
+              "minimumSpeed",
+              "exitSpeed",
+              "packetWindow"
+            ],
+            "reasonCodes": [
+              "domainSignalsUnavailable:aeroHighSpeedContext"
+            ],
+            "anomalyClass": "rideControl"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.95000005,
+            "supportingVariables": [
+              "entrySpeed",
+              "minimumSpeed",
+              "exitSpeed",
+              "packetWindow"
+            ],
+            "reasonCodes": [
+              "domainSignalsUnavailable:aeroHighSpeedContext"
+            ],
+            "anomalyClass": "platformContact"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.95000005,
+            "supportingVariables": [
+              "minimumSpeed",
+              "exitAcceleration",
+              "packetWindow"
+            ],
+            "reasonCodes": [
+              "domainSignalsUnavailable:aeroHighSpeedContext"
+            ],
+            "anomalyClass": "suspensionBehavior"
+          }
         ]
       },
       {
@@ -206,7 +352,54 @@
           "suspensionBehavior": "caution",
           "aeroInfluence": "caution"
         },
-        "dataWarnings": []
+        "dataWarnings": [],
+        "potentialAnomalies": [
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.95000005,
+            "supportingVariables": [
+              "entrySpeed",
+              "minimumSpeed",
+              "exitSpeed",
+              "packetWindow"
+            ],
+            "reasonCodes": [],
+            "anomalyClass": "rideControl"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.95000005,
+            "supportingVariables": [
+              "entrySpeed",
+              "minimumSpeed",
+              "exitSpeed",
+              "packetWindow"
+            ],
+            "reasonCodes": [],
+            "anomalyClass": "platformContact"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.95000005,
+            "supportingVariables": [
+              "minimumSpeed",
+              "exitAcceleration",
+              "packetWindow"
+            ],
+            "reasonCodes": [],
+            "anomalyClass": "suspensionBehavior"
+          },
+          {
+            "confirmationStatus": "candidate",
+            "confidence": 0.95000005,
+            "supportingVariables": [
+              "entrySpeed",
+              "exitSpeed"
+            ],
+            "reasonCodes": [],
+            "anomalyClass": "aeroInfluence"
+          }
+        ]
       }
     ]
   }

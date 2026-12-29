@@ -26,6 +26,25 @@ describe('voice assistant protocol', () => {
     });
   });
 
+  it('parses optional raceSessionId context in session start', () => {
+    const frame = decodeVoiceFrame(Buffer.from(JSON.stringify({
+      protocolVersion: PROTOCOL_VERSION,
+      type: voiceProtocol.client.sessionStart,
+      payload: { visitId: 'visit-1', raceSessionId: 'session-1' },
+    })), false);
+
+    expect(frame.kind).toBe('control');
+    if (frame.kind !== 'control') return;
+    expect(parseVoiceControl(frame.data)).toEqual({
+      ok: true,
+      data: {
+        protocolVersion: PROTOCOL_VERSION,
+        type: voiceProtocol.client.sessionStart,
+        payload: { visitId: 'visit-1', raceSessionId: 'session-1' },
+      },
+    });
+  });
+
   it('rejects oversized audio and malformed control frames', () => {
     expect(decodeVoiceFrame(Buffer.alloc(64 * 1024 + 1), true)).toEqual({
       kind: 'invalid',

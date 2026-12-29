@@ -104,6 +104,7 @@ describe.skipIf(databaseUrl === undefined)('Drizzle race session store (Postgres
     expect(storedSession.data.conditions).toEqual(result.payload.conditions);
     expect(storedSession.data.stats).toEqual(result.payload.stats);
     expect(storedSession.data.evidence).toEqual(result.payload.evidence);
+    expect(storedSession.data.extractionVersion).toBe(result.payload.extractionVersion);
     expect(storedSession.data.extractedAt).toBeInstanceOf(Date);
   });
 
